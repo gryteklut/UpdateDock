@@ -1,6 +1,11 @@
 import type { HistoryItem, OverallStatus, QueueItem, UpdateState } from "./types";
 import { t } from "./i18n";
 
+export function publicAsset(path: string): string {
+  const base = import.meta.env.BASE_URL || "/";
+  return `${base}${path.replace(/^\//, "")}`;
+}
+
 export function visibleWaiting(waiting: UpdateState["waiting"]): UpdateState["waiting"] {
   return waiting.filter((item) => !item.hidden);
 }
@@ -33,9 +38,9 @@ export function trayIconFor(status: OverallStatus): string {
   switch (status) {
     case "updating":
     case "checking":
-      return "/tela/emblem-synchronizing.svg";
+      return publicAsset("tela/emblem-synchronizing.svg");
     default:
-      return "/tela/emblem-default.svg";
+      return publicAsset("tela/emblem-default.svg");
   }
 }
 
@@ -43,9 +48,9 @@ export function heroIconFor(status: OverallStatus): string {
   switch (status) {
     case "updating":
     case "checking":
-      return "/tela/emblem-downloads.svg";
+      return publicAsset("tela/emblem-downloads.svg");
     default:
-      return "/tela/emblem-default.svg";
+      return publicAsset("tela/emblem-default.svg");
   }
 }
 

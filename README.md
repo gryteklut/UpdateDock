@@ -4,6 +4,8 @@ Linux-inspired Software Updater for Windows. A SYSTEM worker keeps Winget packag
 
 The UI is English-only.
 
+Public demo: [https://gryteklut.github.io/UpdateDock/](https://gryteklut.github.io/UpdateDock/)
+
 ## Screenshots
 
 | Up to date | Updating apps | History |

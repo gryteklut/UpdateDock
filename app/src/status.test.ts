@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copy, t } from "./i18n";
 import { scenarioState, MockWingetEngine } from "./mock/engine";
-import { compactVersion, deriveOverallStatus, formatBytesPerSecond, statusPhrase, trayIconFor, userFacingStatus, visibleHistory, visibleQueue, visibleWaiting } from "./status";
+import { compactVersion, deriveOverallStatus, formatBytesPerSecond, publicAsset, statusPhrase, trayIconFor, userFacingStatus, visibleHistory, visibleQueue, visibleWaiting } from "./status";
 
 describe("i18n", () => {
   it("uses English copy for the up-to-date hero", () => {
@@ -17,6 +17,8 @@ describe("status", () => {
     expect(trayIconFor("updating")).toContain("emblem-synchronizing");
     expect(trayIconFor("waiting")).toContain("emblem-default");
     expect(trayIconFor("error")).toContain("emblem-default");
+    expect(publicAsset("tela/emblem-default.svg")).toBe(`${import.meta.env.BASE_URL}tela/emblem-default.svg`);
+    expect(trayIconFor("up_to_date").startsWith(import.meta.env.BASE_URL)).toBe(true);
   });
 
   it("derives updating from an active queue", () => {

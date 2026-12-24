@@ -17,6 +17,7 @@ import { prefersReducedMotion, useDrawer } from "./motion";
 import {
   formatClock,
   heroIconFor,
+  publicAsset,
   shortName,
   statusPhrase,
   trayIconFor,
@@ -559,7 +560,7 @@ function WaitingRow({
   return (
     <div className="wait-row">
       <div className="row-line">
-        <img src="/tela/emblem-warning.svg" alt="" width={14} height={14} />
+        <img src={publicAsset("tela/emblem-warning.svg")} alt="" width={14} height={14} />
         <span className="app-name">{t("chromeOpen", { name: shortName(item.name) })}</span>
       </div>
       {item.deferUntil && <div className="muted defer-note">{t("deferredUntil", { time: formatClock(item.deferUntil) })}</div>}
