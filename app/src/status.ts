@@ -91,7 +91,9 @@ export function updatedTodayCount(state: UpdateState | null): number {
 
 export function shortName(name: string): string {
   const stripped = name.replace(/^Google /, "").replace(/^Mozilla /, "").replace(/^Microsoft /, "");
-  return stripped === "Visual Studio Code" ? "VS Code" : stripped;
+  if (stripped === "Visual Studio Code") return "VS Code";
+  if (stripped === "VLC media player") return "VLC";
+  return stripped;
 }
 
 export function compactVersion(version: string): string {

@@ -108,11 +108,10 @@ export default function App() {
   const [flyoutOpen, setFlyoutOpen] = useState(native ? false : (query.flyout ?? true));
   const closeTimerRef = useRef<number | null>(null);
   const [historyOpen, setHistoryOpen] = useState(query.expand || query.policy || query.excluded);
-  const [policyOpen, setPolicyOpen] = useState(query.policy || query.excluded);
-  const [excludedOpen, setExcludedOpen] = useState(query.excluded);
+  const [detailsCopied, setDetailsCopied] = useState(false);
+  const [techOpen, setTechOpen] = useState(false);
   const historyDrawer = useDrawer(historyOpen, query.freeze);
-  const policyDrawer = useDrawer(policyOpen, query.freeze);
-  const excludedDrawer = useDrawer(excludedOpen, query.freeze);
+  const techDrawer = useDrawer(techOpen, query.freeze);
   const [clock, setClock] = useState(taskbarClock);
   const [refreshSpin, setRefreshSpin] = useState(false);
   const [aura, setAura] = useState<"idle" | "updating" | "success" | "error">("idle");
@@ -146,15 +145,11 @@ export default function App() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (logItem) {
+        if (techOpen) {
+          setTechOpen(false);
+          return;
+        }
         setLogItem(null);
-        return;
-      }
-      if (excludedOpen) {
-        setExcludedOpen(false);
-        return;
-      }
-      if (policyOpen) {
-        setPolicyOpen(false);
         return;
       }
       if (historyOpen) {
@@ -165,7 +160,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [logItem, excludedOpen, policyOpen, historyOpen, native]);
+  }, [logItem, techOpen, historyOpen, native]);
 
   useEffect(() => {
     let unsub = () => undefined as void;
@@ -214,7 +209,7 @@ export default function App() {
     const observer = new ResizeObserver(sync);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [native, state, logItem, historyOpen, policyOpen, excludedOpen]);
+  }, [native, state, logItem, historyOpen, techOpen]);
 
   useEffect(() => {
     if (!flyoutOpen || !flyoutRef.current) return;
@@ -247,8 +242,21 @@ export default function App() {
   async function openLog(item: HistoryItem | QueueItem) {
     setLogItem(item);
     setCopied(false);
+    setTechOpen(false);
     if (native) setLogText(await loadNativeLog(item.packageId));
     else setLogText(engineRef.current?.getLog(item.packageId) ?? logFor(item.packageId));
+  }
+
+  function diagnosticSummary(): string {
+    const excluded = config.wau?.excluded ?? (Array.isArray(state?.policySnapshot?.excluded) ? (state?.policySnapshot?.excluded as string[]) : []);
+    return [
+      `UpdateDock details for IT`,
+      `Engine: ${config.engine ?? state?.engine ?? "standalone"}`,
+      `Schedule: ${config.wau?.scheduleLabel ?? `Every ${config.schedule.intervalHours} hours`}`,
+      `Managed by: ${config.managedBy ?? "IT"}`,
+      `Excluded: ${excluded.join(", ") || "none"}`,
+      `Status: ${status}`,
+    ].join("\n");
   }
 
   async function act(type: "defer" | "update_when_closed" | "check_now" | "pause", packageId?: string) {
@@ -258,8 +266,7 @@ export default function App() {
 
   function closeDisclosure() {
     setHistoryOpen(false);
-    setPolicyOpen(false);
-    setExcludedOpen(false);
+    setTechOpen(false);
   }
 
   function applyScenario(id: ScenarioId) {
@@ -282,7 +289,7 @@ export default function App() {
     (state?.queue.length ?? 0) === 0 &&
     shownWaiting.length === 0 &&
     (status === "up_to_date" || status === "checking");
-  const calm = idleRest && !historyDrawer.present && !policyDrawer.present;
+  const calm = idleRest && !historyDrawer.present;
 
   useEffect(() => {
     const nextAura = status === "updating" || status === "checking" ? "updating" : status === "error" ? "error" : "idle";
@@ -331,14 +338,11 @@ export default function App() {
   }
 
   function toggleHistory() {
-    setHistoryOpen((open) => {
-      if (open) {
-        setPolicyOpen(false);
-        setExcludedOpen(false);
-      }
-      return !open;
-    });
+    setHistoryOpen((open) => !open);
   }
+
+  const selectedFailed = Boolean(logItem && "result" in logItem && logItem.result === "failed")
+    || Boolean(logItem && "status" in logItem && logItem.status === "failed");
 
   const todayButton = (
     <button
@@ -374,8 +378,15 @@ export default function App() {
             <button className="text-btn back-btn" onClick={() => setLogItem(null)}>
               ← {shortName(logItem.name)}
             </button>
+          </header>
+          <p className="care-note">
+            {selectedFailed
+              ? t("retryNote", { name: shortName(logItem.name) })
+              : t("updatedNote", { name: shortName(logItem.name) })}
+          </p>
+          <div className="care-actions">
             <button
-              className="text-btn copy-btn"
+              className="text-btn"
               onClick={async () => {
                 await navigator.clipboard.writeText(logText);
                 setCopied(true);
@@ -383,8 +394,23 @@ export default function App() {
             >
               {copied ? t("copied") : t("copyLog")}
             </button>
-          </header>
-          <pre className="log-body">{logText}</pre>
+            <button
+              className="text-btn"
+              aria-expanded={techOpen}
+              aria-controls="technical-log"
+              onClick={() => setTechOpen((open) => !open)}
+            >
+              {t("technicalLog")}
+            </button>
+          </div>
+          <div
+            id="technical-log"
+            className={`drawer${techDrawer.expanded ? " open" : ""}${query.freeze ? " still" : ""}`}
+            hidden={techDrawer.hidden}
+            onTransitionEnd={techDrawer.onTransitionEnd}
+          >
+            <pre className="log-body">{logText}</pre>
+          </div>
         </div>
       ) : (
         <div className={`pane-swap${query.freeze ? " still" : ""}`}>
@@ -392,8 +418,7 @@ export default function App() {
             <img src={heroIconFor(status)} alt="" width={16} height={16} />
             <div
               className="header-phrase"
-              aria-live={status === "error" ? undefined : "polite"}
-              role={status === "error" ? "alert" : undefined}
+              aria-live="polite"
             >
               {phrase}
             </div>
@@ -436,41 +461,26 @@ export default function App() {
           >
             {recent.length === 0 && <p className="muted empty-note">{t("historyEmpty")}</p>}
             {recent.map((item) => (
-              <button key={item.id} className={`history-row${item.result === "failed" ? " failed" : ""}`} onClick={() => void openLog(item)}>
-                <span className={item.result === "failed" ? "fail-name" : "app-name"}>{shortName(item.name)}</span>
-                {item.result === "failed" && <span className="fail-mark">Failed</span>}
+              <button key={item.id} className={`history-row${item.result === "failed" ? " retry" : ""}`} onClick={() => void openLog(item)}>
+                <span className={item.result === "failed" ? "retry-name" : "app-name"}>
+                  {item.result === "failed" ? `${shortName(item.name)} · ${t("retryLater")}` : shortName(item.name)}
+                </span>
               </button>
             ))}
 
             {state && (
-              <>
+              <div className="care-block">
+                <p className="care-line">{t("careLine")}</p>
                 <button
-                  className="policy-toggle"
-                  aria-expanded={policyOpen}
-                  aria-controls="policy-drawer"
-                  onClick={() => setPolicyOpen((open) => !open)}
+                  className="text-btn"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(diagnosticSummary());
+                    setDetailsCopied(true);
+                  }}
                 >
-                  {t("policy")}
+                  {detailsCopied ? t("copied") : t("copyDetails")}
                 </button>
-                <div
-                  id="policy-drawer"
-                  className={`drawer${policyDrawer.expanded ? " open" : ""}${query.freeze ? " still" : ""}`}
-                  hidden={policyDrawer.hidden}
-                  onTransitionEnd={policyDrawer.onTransitionEnd}
-                >
-                  <PolicyPane
-                    config={config}
-                    state={state}
-                    excludedOpen={excludedOpen}
-                    excludedPresent={excludedDrawer.present}
-                    excludedExpanded={excludedDrawer.expanded}
-                    excludedHidden={excludedDrawer.hidden}
-                    freeze={query.freeze}
-                    onExcludedTransitionEnd={excludedDrawer.onTransitionEnd}
-                    onToggleExcluded={() => setExcludedOpen((open) => !open)}
-                  />
-                </div>
-              </>
+              </div>
             )}
           </div>
 
@@ -527,74 +537,6 @@ export default function App() {
   );
 }
 
-function PolicyPane({
-  config,
-  state,
-  excludedOpen,
-  excludedPresent,
-  excludedExpanded,
-  excludedHidden,
-  freeze,
-  onExcludedTransitionEnd,
-  onToggleExcluded,
-}: {
-  config: AppConfig;
-  state: UpdateState;
-  excludedOpen: boolean;
-  excludedPresent: boolean;
-  excludedExpanded: boolean;
-  excludedHidden: boolean;
-  freeze: boolean;
-  onExcludedTransitionEnd: (event: { target: EventTarget | null; currentTarget: EventTarget | null; propertyName?: string }) => void;
-  onToggleExcluded: () => void;
-}) {
-  const engine = config.engine ?? state.engine ?? "standalone";
-  if (engine === "wau") {
-    const excluded = config.wau?.excluded ?? (Array.isArray(state.policySnapshot?.excluded) ? (state.policySnapshot?.excluded as string[]) : []);
-    const excludedLabel =
-      excluded.length === 0 ? t("excludedNone") : excluded.length === 1 ? t("excludedOne") : t("excludedN", { n: excluded.length });
-    return (
-      <div className="policy-pane">
-        <div className="policy-row"><span>{t("engine")}</span><span className="policy-value">{t("engineWau")}</span></div>
-        <div className="policy-row"><span>{t("scheduleLabel")}</span><span className="policy-value">{config.wau?.scheduleLabel ?? "Daily · At logon"}</span></div>
-        <div className="policy-row"><span>{t("toasts")}</span><span className="policy-value">{config.wau?.toastsSilenced === false ? t("toastsOn") : t("toastsSilenced")}</span></div>
-        <div className="policy-row">
-          <span>{t("excluded")}</span>
-          <button
-            className="policy-excluded"
-            aria-expanded={excludedOpen}
-            aria-controls="excluded-drawer"
-            onClick={onToggleExcluded}
-          >
-            {excludedLabel}
-          </button>
-        </div>
-        {excluded.length > 0 && (
-          <ul
-            id="excluded-drawer"
-            className={`drawer policy-ids${excludedExpanded ? " open" : ""}${freeze ? " still" : ""}`}
-            hidden={excludedHidden || !excludedPresent}
-            onTransitionEnd={onExcludedTransitionEnd}
-          >
-            {excluded.map((id) => (
-              <li key={id}>{id}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="policy-pane">
-      <div>{t("schedule", { n: config.schedule.intervalHours })}</div>
-      <div>{config.policy.mode === "allowlist" ? t("modeAllowlist") : t("modeBlocklist")}</div>
-      <div>{config.policy.autoUpdate ? t("autoOn") : t("autoOff")}</div>
-      <div>{t("managedBy", { name: config.managedBy ?? "IT" })}</div>
-    </div>
-  );
-}
-
 function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
   const queued = item.status === "queued";
   const completed = item.status === "completed";
@@ -611,7 +553,7 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
       <div className="row-line">
         {completed && <CheckDraw />}
         <span className="app-name">{shortName(item.name)}</span>
-        {failed && <span className="row-meta" role="alert">Failed</span>}
+        {failed && <span className="row-meta retry-mark">{t("retryLater")}</span>}
         {!failed && !queued && !completed && !indeterminate && (
           <span className="row-meta">{t("percent", { n: percent })}</span>
         )}
