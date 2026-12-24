@@ -266,6 +266,24 @@ fn toggle_flyout(app: &AppHandle) {
     }
 }
 
+fn apply_window_glass(window: &WebviewWindow) {
+    let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+    #[cfg(target_os = "windows")]
+    {
+        let dark = window
+            .theme()
+            .map(|theme| theme == tauri::Theme::Dark)
+            .unwrap_or(true);
+        let acrylic = if dark {
+            (23, 23, 23, 158)
+        } else {
+            (255, 255, 255, 158)
+        };
+        let _ = window_vibrancy::apply_mica(window, None)
+            .or_else(|_| window_vibrancy::apply_acrylic(window, Some(acrylic)));
+    }
+}
+
 fn recently_shown(app: &AppHandle) -> bool {
     app.state::<FlyoutGuard>()
         .last_shown
@@ -284,8 +302,8 @@ fn hide_flyout(app: AppHandle) {
 #[tauri::command]
 fn resize_flyout(app: AppHandle, height: u32) {
     if let Some(window) = app.get_webview_window("main") {
-        let clamped = height.clamp(108, 440);
-        let _ = window.set_size(tauri::LogicalSize::new(316.0, clamped as f64));
+        let clamped = height.clamp(92, 440);
+        let _ = window.set_size(tauri::LogicalSize::new(300.0, clamped as f64));
         position_flyout(&window);
     }
 }
@@ -381,6 +399,7 @@ pub fn run() {
                 .build(app)?;
 
             if let Some(window) = app.get_webview_window("main") {
+                apply_window_glass(&window);
                 let handle = app.handle().clone();
                 window.on_window_event(move |event| {
                     if let WindowEvent::Focused(false) = event {

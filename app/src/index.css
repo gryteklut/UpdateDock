@@ -4,30 +4,32 @@
 
 :root {
   --accent: #0f6cbd;
-  --bg: #f4f4f4;
-  --surface: #ffffff;
-  --border: #e6e6e6;
+  --bg: #e7eef6;
+  --surface: rgba(255, 255, 255, 0.62);
+  --surface-solid: #ffffff;
+  --border: rgba(0, 0, 0, 0.10);
+  --hairline: rgba(0, 0, 0, 0.07);
   --text: #1b1b1b;
-  --muted: #6a6a6a;
+  --muted: #5c6570;
   --danger: #c42b1c;
-  --progress-track: #ececec;
-  --taskbar: rgba(243, 243, 243, 0.9);
-  --flyout-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
-  --wallpaper: #dce6f0;
+  --progress-track: rgba(0, 0, 0, 0.08);
+  --taskbar: rgba(243, 243, 243, 0.62);
+  --flyout-shadow: 0 18px 40px rgba(28, 48, 72, 0.14);
 }
 
 html.dark {
   --accent: #4aa3e0;
-  --bg: #1c1c1c;
-  --surface: #2a2a2a;
-  --border: #3a3a3a;
+  --bg: #0d1420;
+  --surface: rgba(23, 23, 23, 0.62);
+  --surface-solid: #171717;
+  --border: rgba(255, 255, 255, 0.14);
+  --hairline: rgba(255, 255, 255, 0.07);
   --text: #f3f3f3;
-  --muted: #a8a8a8;
+  --muted: #b4bcc6;
   --danger: #ff99a4;
-  --progress-track: #3d3d3d;
-  --taskbar: rgba(28, 28, 28, 0.92);
-  --flyout-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
-  --wallpaper: #171e28;
+  --progress-track: rgba(255, 255, 255, 0.10);
+  --taskbar: rgba(18, 20, 26, 0.58);
+  --flyout-shadow: 0 20px 44px rgba(0, 0, 0, 0.34);
 }
 
 * { box-sizing: border-box; }
@@ -58,19 +60,33 @@ html.native-flyout #root { background: transparent; }
 .preview-wallpaper {
   position: absolute;
   inset: 0;
-  background: linear-gradient(165deg, var(--wallpaper), var(--bg));
+  background:
+    radial-gradient(ellipse 68% 52% at 84% 80%, rgba(56, 148, 255, 0.58), transparent 60%),
+    radial-gradient(ellipse 50% 42% at 16% 18%, rgba(168, 122, 255, 0.30), transparent 58%),
+    radial-gradient(ellipse 38% 32% at 58% 12%, rgba(72, 206, 188, 0.26), transparent 54%),
+    linear-gradient(158deg, #eef5fc 0%, #d7e6f5 46%, #c5d7ea 100%);
+}
+
+html.dark .preview-wallpaper {
+  background:
+    radial-gradient(ellipse 68% 52% at 84% 80%, rgba(42, 118, 214, 0.62), transparent 60%),
+    radial-gradient(ellipse 50% 42% at 14% 18%, rgba(112, 78, 196, 0.42), transparent 58%),
+    radial-gradient(ellipse 38% 32% at 56% 10%, rgba(32, 156, 164, 0.30), transparent 54%),
+    linear-gradient(158deg, #0c1320 0%, #121b2b 48%, #0a1018 100%);
 }
 
 .flyout {
-  width: 316px;
+  width: 300px;
   display: flex;
   flex-direction: column;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: var(--flyout-shadow);
   overflow: hidden;
+  backdrop-filter: blur(40px) saturate(1.5);
+  -webkit-backdrop-filter: blur(40px) saturate(1.5);
 }
 
 .preview-desktop .flyout {
@@ -82,28 +98,28 @@ html.native-flyout #root { background: transparent; }
 
 .native-shell .flyout {
   width: 100%;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .flyout.calm {
-  min-height: 118px;
+  min-height: 98px;
 }
 
 .flyout-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 12px 12px;
+  padding: 12px 12px 10px;
 }
 
 .flyout.calm .flyout-header {
-  padding: 18px 14px 16px;
+  padding: 14px 12px 12px;
 }
 
 .header-phrase {
   flex: 1;
   min-width: 0;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
 
@@ -133,7 +149,7 @@ html.native-flyout #root { background: transparent; }
   color: inherit;
   text-align: left;
   padding: 8px 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
 }
 
 .history-row {
@@ -155,13 +171,15 @@ html.native-flyout #root { background: transparent; }
   gap: 8px;
 }
 
-.app-name { font-weight: 600; flex: 1; min-width: 0; }
+.app-name { font-weight: 500; flex: 1; min-width: 0; }
 .muted { color: var(--muted); font-size: 12px; }
-.row-meta { color: var(--muted); font-size: 12px; min-width: 52px; text-align: right; }
+.row-meta { color: var(--muted); font-size: 12px; margin-left: auto; text-align: right; white-space: nowrap; }
+
+.queue-row.queued { opacity: 0.48; }
 
 .progress {
   margin-top: 5px;
-  height: 2px;
+  height: 1.5px;
   background: var(--progress-track);
   overflow: hidden;
 }
@@ -173,7 +191,7 @@ html.native-flyout #root { background: transparent; }
 
 .wait-row {
   padding: 10px 0 6px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
 }
 .wait-actions {
   display: flex;
@@ -195,6 +213,11 @@ html.native-flyout #root { background: transparent; }
 .back-btn {
   font-size: 12px;
 }
+
+.copy-btn {
+  margin-left: auto;
+  font-size: 12px;
+}
 .text-btn:hover { color: var(--text); }
 
 .history-pane { padding-top: 0; }
@@ -206,7 +229,7 @@ html.native-flyout #root { background: transparent; }
   font-size: 12px;
   display: grid;
   gap: 3px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
 }
 
 .flyout-footer {
@@ -214,12 +237,12 @@ html.native-flyout #root { background: transparent; }
   justify-content: space-between;
   align-items: center;
   padding: 10px 12px 12px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
 }
 
 .flyout.calm .flyout-footer {
   margin-top: auto;
-  padding: 14px 14px 16px;
+  padding: 10px 12px 12px;
 }
 .footer-link {
   border: 0;
@@ -236,7 +259,7 @@ html.native-flyout #root { background: transparent; }
   padding: 10px 12px 12px;
   overflow: auto;
   flex: 1;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
   font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
   font-size: 11px;
   line-height: 1.45;
@@ -253,7 +276,7 @@ html.native-flyout #root { background: transparent; }
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  max-width: calc(100% - 350px);
+  max-width: calc(100% - 334px);
   z-index: 4;
 }
 .demo-bar .label {
@@ -268,7 +291,8 @@ html.native-flyout #root { background: transparent; }
   padding: 0 9px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: color-mix(in srgb, var(--surface-solid) 55%, transparent);
+  backdrop-filter: blur(12px);
   color: var(--text);
   font-size: 12px;
 }
@@ -284,7 +308,7 @@ html.native-flyout #root { background: transparent; }
   justify-content: space-between;
   padding: 0 12px;
   background: var(--taskbar);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
   backdrop-filter: blur(18px);
   z-index: 6;
 }

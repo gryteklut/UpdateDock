@@ -76,32 +76,8 @@ function RefreshIcon() {
   );
 }
 
-function ThemeIcon({ dark }: { dark: boolean }) {
-  if (dark) {
-    return (
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="8" cy="8" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
-        <path
-          d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M12.6 3.4l-1 1M4.4 11.6l-1 1"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
-  }
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M10.6 2.4A5.4 5.4 0 1 0 13.6 10 4.3 4.3 0 0 1 10.6 2.4Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+function logTitle(name: string): string {
+  return shortName(name).split(/\s+/)[0] ?? shortName(name);
 }
 
 export default function App() {
@@ -112,7 +88,7 @@ export default function App() {
 
   const [config, setConfig] = useState<AppConfig>(defaultConfig);
   const [state, setState] = useState<UpdateState | null>(null);
-  const [themeMode, setThemeMode] = useState<ThemeMode>(query.theme ?? "dark");
+  const [themeMode, setThemeMode] = useState<ThemeMode>(query.theme ?? (isTauriRuntime() ? "system" : "dark"));
   const [logItem, setLogItem] = useState<HistoryItem | QueueItem | null>(null);
   const [logText, setLogText] = useState("");
   const [copied, setCopied] = useState(false);
@@ -129,7 +105,14 @@ export default function App() {
   }, [config, native]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", resolveTheme(themeMode) === "dark");
+    const apply = () => {
+      document.documentElement.classList.toggle("dark", resolveTheme(themeMode) === "dark");
+    };
+    apply();
+    if (themeMode !== "system") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
   }, [themeMode]);
 
   useEffect(() => {
@@ -243,11 +226,10 @@ export default function App() {
         <div className="log-pane">
           <header className="flyout-header">
             <button className="text-btn back-btn" onClick={() => setLogItem(null)}>
-              {t("back")}
+              ← {logTitle(logItem.name)}
             </button>
-            <div className="header-phrase">{shortName(logItem.name)}</div>
             <button
-              className="text-btn"
+              className="text-btn copy-btn"
               onClick={async () => {
                 await navigator.clipboard.writeText(logText);
                 setCopied(true);
@@ -265,14 +247,6 @@ export default function App() {
             <div className="header-phrase">{phrase}</div>
             <button className="icon-btn" onClick={() => void act("check_now")} aria-label={t("checkNow")} title={t("checkNow")}>
               <RefreshIcon />
-            </button>
-            <button
-              className="icon-btn"
-              onClick={() => setThemeMode(appliedTheme === "dark" ? "light" : "dark")}
-              aria-label={appliedTheme === "dark" ? t("themeLight") : t("themeDark")}
-              title={appliedTheme === "dark" ? t("themeLight") : t("themeDark")}
-            >
-              <ThemeIcon dark={appliedTheme === "dark"} />
             </button>
           </header>
 
@@ -342,6 +316,12 @@ export default function App() {
         <button className="chip" onClick={() => applyScenario("error")}>{t("demoError")}</button>
         <button className="chip" onClick={() => applyScenario("history-log")}>{t("demoHistory")}</button>
         <button className="chip" onClick={() => applyScenario("uptodate")}>{t("demoClean")}</button>
+        <button
+          className="chip"
+          onClick={() => setThemeMode(appliedTheme === "dark" ? "light" : "dark")}
+        >
+          {appliedTheme === "dark" ? t("themeLight") : t("themeDark")}
+        </button>
       </div>
 
       <footer className="taskbar">
@@ -365,18 +345,28 @@ export default function App() {
 }
 
 function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
+  const queued = item.status === "queued";
   const speed = formatBytesPerSecond(item.bytesPerSecond);
-  const meta = speed ? t("speed", { speed }) : t("percent", { n: Math.round(item.progress) });
+  const version = compactVersion(item.availableVersion);
+  const meta =
+    item.status === "failed"
+      ? "Failed"
+      : queued
+        ? version
+        : speed
+          ? `${version}  ${t("speed", { speed })}`
+          : `${version}  ${t("percent", { n: Math.round(item.progress) })}`;
   return (
-    <button className="queue-row" onClick={onOpen}>
+    <button className={`queue-row${queued ? " queued" : ""}`} onClick={onOpen}>
       <div className="row-line">
         <span className="app-name">{shortName(item.name)}</span>
-        <span className="muted">{compactVersion(item.availableVersion)}</span>
-        <span className="row-meta">{item.status === "failed" ? "Failed" : meta}</span>
+        <span className="row-meta">{meta}</span>
       </div>
-      <div className="progress" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
-        <span style={{ width: `${item.status === "queued" ? 0 : Math.max(item.progress, 2)}%` }} />
-      </div>
+      {!queued && item.status !== "failed" && (
+        <div className="progress" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
+          <span style={{ width: `${Math.max(item.progress, 2)}%` }} />
+        </div>
+      )}
     </button>
   );
 }
@@ -395,7 +385,6 @@ function WaitingRow({
       <div className="row-line">
         <img src="/tela/emblem-warning.svg" alt="" width={14} height={14} />
         <span className="app-name">{t("chromeOpen", { name: shortName(item.name) })}</span>
-        <span className="muted">{compactVersion(item.availableVersion)}</span>
       </div>
       {item.deferUntil && <div className="muted defer-note">{t("deferredUntil", { time: formatClock(item.deferUntil) })}</div>}
       <div className="wait-actions">
