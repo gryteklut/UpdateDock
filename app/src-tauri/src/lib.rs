@@ -1,3 +1,5 @@
+mod wau;
+
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -67,6 +69,10 @@ fn signal_path() -> PathBuf {
     data_root().join("signals").join("user-actions.json")
 }
 
+fn deferral_path() -> PathBuf {
+    data_root().join("signals").join("deferrals.json")
+}
+
 fn read_json_file(path: &Path) -> Result<Value, String> {
     let raw = fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     serde_json::from_str(&raw).map_err(|e| format!("parse {}: {e}", path.display()))
@@ -118,20 +124,17 @@ fn apply_tray_status(app: &AppHandle, status: &str) {
     }
 }
 
-fn emit_state(app: &AppHandle) {
-    if let Ok(state) = read_json_file(&state_path()) {
-        apply_tray_status(app, &overall_status(&state));
-        let _ = app.emit("state-updated", state);
+fn current_state() -> Result<Value, String> {
+    if let Some(paths) = wau::detect_wau() {
+        let deferrals = wau::load_deferrals(&deferral_path());
+        return Ok(wau::build_state(&paths, &deferrals));
     }
-}
-
-#[tauri::command]
-fn get_state() -> Result<Value, String> {
     let path = state_path();
     if !path.exists() {
         return Ok(serde_json::json!({
             "schemaVersion": 1,
             "generatedAt": chrono::Utc::now().to_rfc3339(),
+            "engine": wau::engine_name(),
             "overallStatus": "checking",
             "lastCheckAt": null,
             "lastSuccessAt": null,
@@ -142,49 +145,104 @@ fn get_state() -> Result<Value, String> {
             "summary": { "pending": 0, "updating": 0, "waiting": 0, "updated": 0, "failed": 0 }
         }));
     }
-    read_json_file(&path)
+    let mut state = read_json_file(&path)?;
+    if let Some(obj) = state.as_object_mut() {
+        obj.entry("engine").or_insert(Value::String("standalone".into()));
+    }
+    Ok(state)
+}
+
+fn emit_state(app: &AppHandle) {
+    if let Ok(state) = current_state() {
+        apply_tray_status(app, &overall_status(&state));
+        let _ = app.emit("state-updated", state);
+    }
+}
+
+#[tauri::command]
+fn get_state() -> Result<Value, String> {
+    current_state()
 }
 
 #[tauri::command]
 fn get_config() -> Result<Value, String> {
     let path = config_path();
-    if !path.exists() {
-        return Ok(serde_json::json!({
-            "schemaVersion": 1,
-            "branding": {
-                "appName": "UpdateDock",
-                "orgName": "Contoso IT",
-                "orgBadge": "Managed",
-                "accentColor": "#0F6CBD"
-            },
-            "schedule": {
-                "intervalHours": 4,
-                "runAtStartup": true,
-                "quietHours": { "enabled": false, "start": "22:00", "end": "06:00" }
-            },
-            "policy": {
-                "mode": "blocklist",
-                "allowlist": [],
-                "blocklist": ["Microsoft.WindowsStore", "Microsoft.DesktopAppInstaller"],
-                "autoUpdate": true,
-                "deferralMinutes": 60,
-                "maxDeferralCount": 3,
-                "killRunningApps": false
-            },
-            "managedBy": "Microsoft Intune"
-        }));
+    let defaults = serde_json::json!({
+        "schemaVersion": 1,
+        "branding": {
+            "appName": "UpdateDock",
+            "orgName": "Contoso IT",
+            "orgBadge": "Managed",
+            "accentColor": "#0F6CBD"
+        },
+        "schedule": {
+            "intervalHours": 4,
+            "runAtStartup": true,
+            "quietHours": { "enabled": false, "start": "22:00", "end": "06:00" }
+        },
+        "policy": {
+            "mode": "blocklist",
+            "allowlist": [],
+            "blocklist": ["Microsoft.WindowsStore", "Microsoft.DesktopAppInstaller"],
+            "autoUpdate": true,
+            "deferralMinutes": 60,
+            "maxDeferralCount": 3,
+            "killRunningApps": false
+        },
+        "managedBy": "Microsoft Intune"
+    });
+    let mut config = if path.exists() {
+        read_json_file(&path)?
+    } else {
+        defaults.clone()
+    };
+    if let (Some(obj), Some(fallback)) = (config.as_object_mut(), defaults.as_object()) {
+        for key in ["branding", "schedule", "policy", "managedBy"] {
+            if !obj.contains_key(key) {
+                if let Some(value) = fallback.get(key) {
+                    obj.insert(key.into(), value.clone());
+                }
+            }
+        }
     }
-    read_json_file(&path)
+
+    if let Some(paths) = wau::detect_wau() {
+        let policy = wau::read_policy(&paths);
+        if let Some(obj) = config.as_object_mut() {
+            obj.insert("engine".into(), Value::String("wau".into()));
+            obj.insert(
+                "wau".into(),
+                serde_json::json!({
+                    "scheduleLabel": wau::schedule_label(&policy),
+                    "notificationLevel": policy.notification_level,
+                    "toastsSilenced": policy.notification_level.eq_ignore_ascii_case("None"),
+                    "excluded": policy.excluded,
+                    "included": policy.included,
+                    "listPath": policy.list_path,
+                    "updatesInterval": policy.updates_interval,
+                    "updatesAtLogon": policy.updates_at_logon
+                }),
+            );
+        }
+    } else if let Some(obj) = config.as_object_mut() {
+        obj.entry("engine").or_insert(Value::String("standalone".into()));
+    }
+    Ok(config)
 }
 
 #[tauri::command]
 fn get_log(package_id: String) -> Result<String, String> {
     let id = safe_package_id(&package_id)?;
     let path = logs_dir().join(format!("{id}.log"));
-    if !path.exists() {
-        return Ok(format!("No log found for {id}.\n"));
+    if path.exists() {
+        return fs::read_to_string(&path).map_err(|e| e.to_string());
     }
-    fs::read_to_string(&path).map_err(|e| e.to_string())
+    if let Some(paths) = wau::detect_wau() {
+        if let Some(text) = wau::read_wau_log(&paths, &id) {
+            return Ok(text);
+        }
+    }
+    Ok(format!("No log found for {id}.\n"))
 }
 
 #[tauri::command]
@@ -196,6 +254,14 @@ fn write_user_action(action: UserAction) -> Result<(), String> {
     if action.action_type != "check_now" && action.action_type != "pause" {
         let id = action.package_id.as_deref().unwrap_or("");
         safe_package_id(id)?;
+    }
+
+    if action.action_type == "check_now" && wau::detect_wau().is_some() {
+        wau::trigger_wau_task()?;
+    }
+
+    if matches!(action.action_type.as_str(), "defer" | "update_when_closed") {
+        remember_deferral(&action)?;
     }
 
     let dir = data_root().join("signals");
@@ -218,6 +284,31 @@ fn write_user_action(action: UserAction) -> Result<(), String> {
     fs::write(&tmp, serde_json::to_vec_pretty(&body).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn remember_deferral(action: &UserAction) -> Result<(), String> {
+    let id = action.package_id.clone().unwrap_or_default();
+    let dir = data_root().join("signals");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = deferral_path();
+    let mut map = wau::load_deferrals(&path);
+    let previous = map.get(&id).cloned().unwrap_or(Value::Null);
+    let count = previous.get("deferCount").and_then(|v| v.as_i64()).unwrap_or(0) + 1;
+    let defer_until = if action.action_type == "defer" {
+        Value::String((chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339())
+    } else {
+        Value::Null
+    };
+    map.insert(
+        id,
+        serde_json::json!({
+            "deferUntil": defer_until,
+            "deferCount": count,
+            "updateWhenClosed": action.action_type == "update_when_closed"
+        }),
+    );
+    fs::write(&path, serde_json::to_vec_pretty(&map).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -317,7 +408,11 @@ fn start_watcher(app: AppHandle) -> Result<RecommendedWatcher, String> {
             let touches_state = event.paths.iter().any(|p| {
                 p.file_name()
                     .and_then(|n| n.to_str())
-                    .map(|n| n.eq_ignore_ascii_case("state.json"))
+                    .map(|n| {
+                        n.eq_ignore_ascii_case("state.json")
+                            || n.eq_ignore_ascii_case("updates.log")
+                            || n.eq_ignore_ascii_case("deferrals.json")
+                    })
                     .unwrap_or(false)
             });
             if touches_state
@@ -336,6 +431,17 @@ fn start_watcher(app: AppHandle) -> Result<RecommendedWatcher, String> {
         watcher
             .watch(&root, RecursiveMode::NonRecursive)
             .map_err(|e| e.to_string())?;
+    }
+    let signals = root.join("signals");
+    if signals.exists() {
+        let _ = watcher.watch(&signals, RecursiveMode::NonRecursive);
+    }
+    if let Some(paths) = wau::detect_wau() {
+        if let Some(log_dir) = paths.log_file.parent() {
+            if log_dir.exists() {
+                let _ = watcher.watch(log_dir, RecursiveMode::NonRecursive);
+            }
+        }
     }
     Ok(watcher)
 }

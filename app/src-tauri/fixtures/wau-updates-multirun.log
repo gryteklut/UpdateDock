@@ -1,0 +1,41 @@
+#################################################################
+#    23-Dec-26 - CHECK FOR APP UPDATES (System context)
+#################################################################
+06:00:01 - Reading WAUConfig
+06:00:02 - Notification Level: None. Notification Language: English
+06:00:02 - Checking internet connection...
+06:00:02 - Connected !
+06:00:03 - WAU uses Black List config
+06:00:03 - -> Successsfully loaded local excluded apps list.
+06:00:04 - Checking application updates on Winget Repository named 'winget' ..
+-> Available update : 7-Zip. Current version : 24.08. Available version : 24.09.
+-> Available update : Mozilla Firefox. Current version : 133.0. Available version : 134.0.
+06:00:08 - Updating 7-Zip from 24.08 to 24.09...
+06:00:08 - ##########   WINGET UPGRADE PROCESS STARTS FOR APPLICATION ID '7zip.7zip'   ##########
+Successfully installed
+06:00:21 - ##########   WINGET UPGRADE PROCESS FINISHED FOR APPLICATION ID '7zip.7zip'   ##########
+06:00:21 - 7-Zip updated to 24.09 !
+06:00:22 - Updating Mozilla Firefox from 133.0 to 134.0...
+06:00:22 - ##########   WINGET UPGRADE PROCESS STARTS FOR APPLICATION ID 'Mozilla.Firefox'   ##########
+Installer failed with exit code: 1603
+06:00:48 - ##########   WINGET UPGRADE PROCESS FINISHED FOR APPLICATION ID 'Mozilla.Firefox'   ##########
+06:00:48 - Mozilla Firefox update failed.
+06:00:49 - Google Chrome : Skipped upgrade because it is in the excluded app list
+06:00:49 - Microsoft Teams : Skipped upgrade because it is *wildcard* in the excluded app list
+06:00:50 - 1 apps updated ! No more update.
+06:00:50 - End of process!
+
+#################################################################
+#    24-Dec-26 - CHECK FOR APP UPDATES (System context - Connected user)
+#################################################################
+12:54:04 - Reading WAUConfig
+12:54:05 - Notification Level: None. Notification Language: English
+12:54:06 - WAU uses Black List config
+12:54:06 - -> Successsfully loaded local excluded apps list.
+12:54:07 - Checking application updates on Winget Repository named 'winget' ..
+-> Available update : Mozilla Firefox. Current version : 133.0. Available version : 134.0.
+-> Available update : Visual Studio Code. Current version : 1.96.2. Available version : 1.96.4.
+-> Available update : Google Chrome. Current version : 131.0.6778.86. Available version : 132.0.6834.84.
+12:54:12 - Updating Mozilla Firefox from 133.0 to 134.0...
+12:54:12 - ##########   WINGET UPGRADE PROCESS STARTS FOR APPLICATION ID 'Mozilla.Firefox'   ##########
+  █████████████████████▒▒▒▒▒▒▒▒▒  62.0 MB / 100 MB

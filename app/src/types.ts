@@ -33,6 +33,19 @@ export interface Schedule {
   quietHours: { enabled: boolean; start: string; end: string };
 }
 
+export type EngineId = "wau" | "standalone";
+
+export interface WauConfig {
+  scheduleLabel: string;
+  notificationLevel: string;
+  toastsSilenced: boolean;
+  excluded: string[];
+  included?: string[];
+  listPath?: string | null;
+  updatesInterval?: string;
+  updatesAtLogon?: boolean;
+}
+
 export interface AppConfig {
   schemaVersion: number;
   branding: Branding;
@@ -40,6 +53,10 @@ export interface AppConfig {
   policy: Policy;
   ui?: { theme?: ThemeMode };
   managedBy?: string;
+  engine?: EngineId;
+  silenceWauToasts?: boolean;
+  centralConfigUrl?: string | null;
+  wau?: WauConfig;
 }
 
 export interface QueueItem {
@@ -83,6 +100,7 @@ export interface UpdateState {
   schemaVersion: number;
   generatedAt: string;
   machine?: string;
+  engine?: EngineId;
   overallStatus: OverallStatus;
   lastCheckAt: string | null;
   lastSuccessAt: string | null;

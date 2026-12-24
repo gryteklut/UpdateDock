@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "engine": "wau",
+  "silenceWauToasts": true,
+  "centralConfigUrl": null,
+  "branding": {
+    "appName": "UpdateDock",
+    "orgName": "Contoso IT",
+    "orgBadge": "Managed",
+    "accentColor": "#0F6CBD"
+  },
+  "schedule": {
+    "intervalHours": 4,
+    "runAtStartup": true,
+    "quietHours": { "enabled": false, "start": "22:00", "end": "06:00" }
+  },
+  "policy": {
+    "mode": "blocklist",
+    "allowlist": [],
+    "blocklist": [],
+    "autoUpdate": true,
+    "deferralMinutes": 60,
+    "maxDeferralCount": 3,
+    "killRunningApps": false
+  },
+  "managedBy": "Microsoft Intune"
+}

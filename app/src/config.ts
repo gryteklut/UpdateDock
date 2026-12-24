@@ -2,6 +2,8 @@ import type { AppConfig } from "./types";
 
 export const defaultConfig: AppConfig = {
   schemaVersion: 1,
+  engine: "wau",
+  silenceWauToasts: true,
   branding: {
     appName: "UpdateDock",
     orgName: "Contoso IT",
@@ -24,4 +26,14 @@ export const defaultConfig: AppConfig = {
   },
   ui: { theme: "system" },
   managedBy: "Microsoft Intune",
+  wau: {
+    scheduleLabel: "Daily · At logon",
+    notificationLevel: "None",
+    toastsSilenced: true,
+    excluded: ["Microsoft.Teams", "Google.Chrome", "Docker.DockerDesktop"],
+    included: [],
+    listPath: null,
+    updatesInterval: "Daily",
+    updatesAtLogon: true,
+  },
 };

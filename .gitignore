@@ -11,6 +11,7 @@ app/src-tauri/target/
 
 # Logs and local state
 *.log
+!app/src-tauri/fixtures/*.log
 .DS_Store
 Thumbs.db
 
@@ -29,6 +30,7 @@ app/coverage/
 
 # Intune packaging output
 intune/out/
+wau-mod/out/
 *.intunewin
 
 # OS

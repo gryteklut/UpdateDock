@@ -8,12 +8,15 @@ The UI is English-only.
 
 **Track A — Standalone SYSTEM worker + Tauri v2 desktop app**
 
+UpdateDock also runs as a GUI mod on an existing [Winget-AutoUpdate](https://github.com/Romanitho/Winget-AutoUpdate) install. The tray app auto-detects WAU and uses it as the engine; if WAU is absent, the standalone worker remains the engine.
+
 | Layer | Path | Role |
 | --- | --- | --- |
 | Worker | `worker/` | PowerShell 5.1/7. Finds `winget.exe` in SYSTEM context, applies allowlist/blocklist, upgrades silently, defers apps that are open. |
-| State | `C:\ProgramData\UpdateDock\` | `state.json` and logs are SYSTEM-writable and Users read-only. User actions go to `signals\user-actions.json`. |
-| Flyout | `app/` | Tauri v2 + React frosted-glass tray popover (~300px wide, auto-height). Tray icon follows `state.json`. The same frontend runs as a Vite web app with a mock Winget engine and a Windows 11 taskbar preview. |
-| Intune | `intune/` | Install, uninstall, detection, and packaging scripts. |
+| WAU mod | `wau-mod/` | Lean install + config for WAU. Copies the tray app, keeps an upgrade-safe local `config.json`, and never rewrites `excluded_apps.txt`. |
+| State | `C:\ProgramData\UpdateDock\` | Standalone `state.json` and logs are SYSTEM-writable and Users read-only. User actions go to `signals\user-actions.json`. In WAU mode the flyout reads WAU logs and policy instead. |
+| Flyout | `app/` | Tauri v2 + React frosted-glass tray popover (~300px wide, auto-height). Tray icon follows engine state. The same frontend runs as a Vite web app with a mock WAU engine and a Windows 11 taskbar preview. |
+| Intune | `intune/` | Standalone install, uninstall, detection, and packaging scripts. |
 
 The worker never terminates a running process. If Chrome, Firefox, or another mapped app is open, the package is marked `waiting_for_close`. The user can defer for one hour or update when the app closes.
 
@@ -32,7 +35,7 @@ UpdateDock application code is MIT-licensed. See [`LICENSE`](LICENSE).
 
 ## Web preview
 
-The flyout also runs in a browser with a realistic mock Winget engine and a Windows 11 taskbar. Click the Tela tray icon to open or close the flyout:
+The flyout also runs in a browser with a realistic mock WAU engine and a Windows 11 taskbar. Click the Tela tray icon to open or close the flyout:
 
 ```bash
 cd app
@@ -47,6 +50,7 @@ Query parameters for screenshots and deep links:
 - `?scenario=updating&theme=dark&freeze=1`
 - `?scenario=history-log&theme=dark&log=VideoLAN.VLC`
 - `?scenario=uptodate&theme=light`
+- `?scenario=uptodate&theme=dark&policy=1&excluded=1`
 
 ## Windows desktop
 
@@ -67,6 +71,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\Update
 
 Configuration: `worker/config.json` (schema: `worker/config.schema.json`).  
 Runtime state: `worker/state.schema.json`.
+
+## WAU GUI mod
+
+Layered config:
+
+1. `HKLM:\SOFTWARE\Policies\Romanitho\Winget-AutoUpdate` overrides local WAU registry values.
+2. Optional `WAU_ListPath` (URL, UNC, or local) stays WAU's list source. UpdateDock reads the resulting local lists and never rewrites them.
+3. Local `C:\ProgramData\UpdateDock\config.json` is created only when missing, so upgrades keep the existing file. `centralConfigUrl` is applied only on that first write.
+
+```powershell
+.\wau-mod\Install-UpdateDockWauMod.ps1
+```
+
+See [`wau-mod/README.md`](wau-mod/README.md) for the 2-minute Intune add-on.
 
 ## Intune
 
@@ -90,4 +108,4 @@ powershell.exe -ExecutionPolicy Bypass -File intune\Install-UpdateDock.ps1
 
 ## CI
 
-`.github/workflows/windows-ci.yml` runs on `windows-latest`: JSON schema validation, frontend tests and build, `cargo check` / `cargo test`, PowerShell parse + Pester, and a Tauri Windows bundle.
+`.github/workflows/windows-ci.yml` runs on `windows-latest`: JSON schema validation, frontend tests and build, `cargo check` / `cargo test`, PowerShell parse + Pester for the worker and WAU mod, a Tauri Windows bundle, and both standalone and WAU mod packages.

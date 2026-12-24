@@ -71,6 +71,9 @@
     "managedBy": {
       "type": "string",
       "description": "Set by Intune / MDM. Displayed as read-only in the desktop app."
-    }
+    },
+    "engine": { "type": "string", "enum": ["wau", "standalone"] },
+    "silenceWauToasts": { "type": "boolean" },
+    "centralConfigUrl": { "type": ["string", "null"] }
   }
 }

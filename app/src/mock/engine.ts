@@ -136,7 +136,17 @@ export function scenarioState(id: ScenarioId): UpdateState {
     lastSuccessAt: "2026-12-24T14:02:44.000Z",
     wingetPath:
       "C:\\Program Files\\WindowsApps\\Microsoft.DesktopAppInstaller_1.9.25200.0_x64__8wekyb3d8bbwe\\winget.exe",
-    policySnapshot: { mode: defaultConfig.policy.mode, managedBy: defaultConfig.managedBy },
+    engine: defaultConfig.engine ?? "wau",
+    policySnapshot: {
+      engine: defaultConfig.engine ?? "wau",
+      mode: defaultConfig.policy.mode,
+      managedBy: defaultConfig.managedBy,
+      notificationLevel: defaultConfig.wau?.notificationLevel ?? "None",
+      updatesInterval: defaultConfig.wau?.updatesInterval ?? "Daily",
+      updatesAtLogon: defaultConfig.wau?.updatesAtLogon ?? true,
+      excluded: defaultConfig.wau?.excluded ?? [],
+      toastsSilenced: defaultConfig.wau?.toastsSilenced ?? true,
+    },
     queue: [],
     waiting: [],
     history: [...BASE_HISTORY],

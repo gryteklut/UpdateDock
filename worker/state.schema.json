@@ -18,6 +18,7 @@
     "schemaVersion": { "type": "integer", "const": 1 },
     "generatedAt": { "type": "string", "format": "date-time" },
     "machine": { "type": "string" },
+    "engine": { "type": "string", "enum": ["wau", "standalone"] },
     "overallStatus": {
       "type": "string",
       "enum": ["up_to_date", "checking", "updating", "waiting", "error"]

@@ -47,6 +47,7 @@ jobs:
             Get-ChildItem worker -Filter *.ps1 -Recurse
             Get-ChildItem worker -Filter *.psm1 -Recurse
             Get-ChildItem intune -Filter *.ps1
+            Get-ChildItem wau-mod -Filter *.ps1 -Recurse
           )
           foreach ($f in $files) {
             $tokens = $null
@@ -69,8 +70,32 @@ jobs:
           $config.Run.Exit = $true
           Invoke-Pester -Configuration $config
 
+      - name: Pester WAU mod tests
+        run: |
+          Import-Module Pester
+          $config = New-PesterConfiguration
+          $config.Run.Path = "wau-mod/tests"
+          $config.Output.Verbosity = "Detailed"
+          $config.Run.Exit = $true
+          Invoke-Pester -Configuration $config
+
       - name: Build Tauri Windows bundle
         working-directory: app
         run: npm run tauri build
         env:
           CI: true
+
+      - name: Package standalone and WAU mod artifacts
+        run: |
+          .\intune\New-IntunePackage.ps1 -OutputDir intune\out
+          .\wau-mod\New-WauModPackage.ps1 -OutputDir wau-mod\out
+          if (-not (Test-Path intune\out\UpdateDock-Intune.zip)) { throw "Standalone package missing" }
+          if (-not (Test-Path wau-mod\out\UpdateDock-WAU-Mod.zip)) { throw "WAU mod package missing" }
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: updatedock-packages
+          path: |
+            intune/out/UpdateDock-Intune.zip
+            wau-mod/out/UpdateDock-WAU-Mod.zip

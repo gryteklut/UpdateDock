@@ -39,6 +39,8 @@ function readQuery(): {
   freeze: boolean;
   flyout: boolean | null;
   expand: boolean;
+  policy: boolean;
+  excluded: boolean;
 } {
   const q = new URLSearchParams(window.location.search);
   const flyoutRaw = q.get("flyout");
@@ -49,6 +51,8 @@ function readQuery(): {
     freeze: q.get("freeze") === "1",
     flyout: flyoutRaw == null ? null : flyoutRaw !== "0",
     expand: q.get("expand") === "1" || q.get("scenario") === "history-log",
+    policy: q.get("policy") === "1",
+    excluded: q.get("excluded") === "1",
   };
 }
 
@@ -94,7 +98,8 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [flyoutOpen, setFlyoutOpen] = useState(query.flyout ?? true);
   const [historyOpen, setHistoryOpen] = useState(query.expand);
-  const [policyOpen, setPolicyOpen] = useState(false);
+  const [policyOpen, setPolicyOpen] = useState(query.policy);
+  const [excludedOpen, setExcludedOpen] = useState(query.excluded);
   const [clock, setClock] = useState(taskbarClock);
 
   useEffect(() => {
@@ -279,12 +284,12 @@ export default function App() {
           )}
 
           {policyOpen && state && (
-            <div className="policy-pane">
-              <div>{t("schedule", { n: config.schedule.intervalHours })}</div>
-              <div>{config.policy.mode === "allowlist" ? t("modeAllowlist") : t("modeBlocklist")}</div>
-              <div>{config.policy.autoUpdate ? t("autoOn") : t("autoOff")}</div>
-              <div>{t("managedBy", { name: config.managedBy ?? "IT" })}</div>
-            </div>
+            <PolicyPane
+              config={config}
+              state={state}
+              excludedOpen={excludedOpen}
+              onToggleExcluded={() => setExcludedOpen((open) => !open)}
+            />
           )}
 
           <footer className="flyout-footer">
@@ -340,6 +345,52 @@ export default function App() {
           </button>
         </div>
       </footer>
+    </div>
+  );
+}
+
+function PolicyPane({
+  config,
+  state,
+  excludedOpen,
+  onToggleExcluded,
+}: {
+  config: AppConfig;
+  state: UpdateState;
+  excludedOpen: boolean;
+  onToggleExcluded: () => void;
+}) {
+  const engine = config.engine ?? state.engine ?? "standalone";
+  if (engine === "wau") {
+    const excluded = config.wau?.excluded ?? (Array.isArray(state.policySnapshot?.excluded) ? (state.policySnapshot?.excluded as string[]) : []);
+    const excludedLabel =
+      excluded.length === 0 ? t("excludedNone") : excluded.length === 1 ? t("excludedOne") : t("excludedN", { n: excluded.length });
+    return (
+      <div className="policy-pane">
+        <div className="policy-row"><span>{t("engine")}</span><span className="policy-value">{t("engineWau")}</span></div>
+        <div className="policy-row"><span>{t("scheduleLabel")}</span><span className="policy-value">{config.wau?.scheduleLabel ?? "Daily · At logon"}</span></div>
+        <div className="policy-row"><span>{t("toasts")}</span><span className="policy-value">{config.wau?.toastsSilenced === false ? t("toastsOn") : t("toastsSilenced")}</span></div>
+        <div className="policy-row">
+          <span>{t("excluded")}</span>
+          <button className="policy-excluded" onClick={onToggleExcluded}>{excludedLabel}</button>
+        </div>
+        {excludedOpen && excluded.length > 0 && (
+          <ul className="policy-ids">
+            {excluded.map((id) => (
+              <li key={id}>{id}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="policy-pane">
+      <div>{t("schedule", { n: config.schedule.intervalHours })}</div>
+      <div>{config.policy.mode === "allowlist" ? t("modeAllowlist") : t("modeBlocklist")}</div>
+      <div>{config.policy.autoUpdate ? t("autoOn") : t("autoOff")}</div>
+      <div>{t("managedBy", { name: config.managedBy ?? "IT" })}</div>
     </div>
   );
 }

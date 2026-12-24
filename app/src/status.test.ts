@@ -44,4 +44,10 @@ describe("mock engine", () => {
     expect(engine.state.waiting[0]?.deferUntil).toBeTruthy();
     expect(engine.state.waiting[0]?.deferCount).toBe(1);
   });
+
+  it("defaults the preview to the WAU GUI mod engine", () => {
+    const state = scenarioState("uptodate");
+    expect(state.engine).toBe("wau");
+    expect(state.policySnapshot?.excluded).toEqual(["Microsoft.Teams", "Google.Chrome", "Docker.DockerDesktop"]);
+  });
 });

@@ -74,6 +74,7 @@ const configSchema = load("worker/config.schema.json");
 const stateSchema = load("worker/state.schema.json");
 const config = load("worker/config.json");
 const sample = load("worker/sample-state.json");
+const wauModConfig = load("wau-mod/config.json");
 
 try {
   validate(configSchema, config);
@@ -87,6 +88,13 @@ try {
   assert(true, "sample-state.json matches state.schema.json");
 } catch (err) {
   assert(false, `sample-state.json: ${err.message}`);
+}
+
+try {
+  validate(configSchema, wauModConfig);
+  assert(true, "wau-mod/config.json matches config.schema.json");
+} catch (err) {
+  assert(false, `wau-mod/config.json: ${err.message}`);
 }
 
 if (process.exitCode) process.exit(process.exitCode);
