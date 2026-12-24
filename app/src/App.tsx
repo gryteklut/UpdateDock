@@ -16,7 +16,6 @@ import { isTauriRuntime, MockWingetEngine } from "./mock/engine";
 import { prefersReducedMotion, useDrawer } from "./motion";
 import {
   compactVersion,
-  formatBytesPerSecond,
   formatClock,
   heroIconFor,
   shortName,
@@ -602,16 +601,10 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
   const completed = item.status === "completed";
   const installing = item.status === "installing";
   const failed = item.status === "failed";
-  const speed = formatBytesPerSecond(item.bytesPerSecond);
   const version = compactVersion(item.availableVersion);
-  const meta =
-    failed
-      ? "Failed"
-      : completed || queued
-        ? ""
-        : speed
-          ? t("speed", { speed })
-          : t("percent", { n: Math.round(item.progress) });
+  const knownPercent = Number.isFinite(item.progress) && item.progress > 0;
+  const indeterminate = installing || !knownPercent;
+  const percent = Math.round(item.progress);
   return (
     <button
       className={`queue-row${queued ? " queued" : ""}${installing ? " installing" : ""}${completed ? " completed" : ""}${failed ? " failed" : ""}`}
@@ -621,18 +614,22 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
         {completed && <CheckDraw />}
         <span className="app-name">{shortName(item.name)}</span>
         {!queued && <span className="row-version">{version}</span>}
-        {meta && <span className="row-meta" role={failed ? "alert" : undefined}>{meta}</span>}
+        {failed && <span className="row-meta" role="alert">Failed</span>}
+        {!failed && !queued && !completed && !indeterminate && (
+          <span className="row-meta">{t("percent", { n: percent })}</span>
+        )}
       </div>
       {!queued && !completed && !failed && (
         <div
-          className="progress"
+          className={`progress${indeterminate ? " indeterminate" : ""}`}
           role="progressbar"
-          aria-valuenow={Math.round(item.progress)}
           aria-valuemin={0}
           aria-valuemax={100}
+          aria-valuenow={indeterminate ? undefined : percent}
+          aria-valuetext={indeterminate ? t("installing") : t("percent", { n: percent })}
           aria-label={shortName(item.name)}
         >
-          <span style={{ width: `${Math.max(item.progress, 2)}%` }} />
+          <span style={indeterminate ? undefined : { width: `${Math.max(percent, 4)}%` }} />
         </div>
       )}
     </button>

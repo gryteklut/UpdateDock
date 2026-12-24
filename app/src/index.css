@@ -368,9 +368,7 @@ html:not(.dark) .flyout-specular {
 }
 
 .queue-row.queued .app-name { color: var(--muted); font-weight: 400; }
-.queue-row.installing .progress > span {
-  animation: install-shimmer 1.1s ease-in-out infinite;
-}
+.queue-row.installing .app-name { color: var(--text); }
 .queue-row.completed {
   animation: complete-flash 0.78s ease-out;
 }
@@ -395,11 +393,12 @@ html:not(.dark) .flyout-specular {
 }
 
 .progress {
-  margin-top: 4px;
-  height: 1.5px;
-  background: var(--progress-track);
-  overflow: visible;
-  border-radius: 99px;
+  margin-top: 6px;
+  height: 4px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  overflow: hidden;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
 }
 .progress > span {
   display: block;
@@ -407,8 +406,8 @@ html:not(.dark) .flyout-specular {
   height: 100%;
   overflow: hidden;
   border-radius: inherit;
-  background: var(--accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 78%, white), var(--accent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
   transition-property: width;
   transition-duration: 0.28s;
   transition-timing-function: ease-out;
@@ -416,19 +415,23 @@ html:not(.dark) .flyout-specular {
 .progress > span::after {
   content: "";
   position: absolute;
-  inset: -2px auto -2px 0;
+  inset: 0 auto 0 0;
+  width: 46%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), transparent);
+  animation: liquid-shimmer 1.35s linear infinite;
+}
+.progress.indeterminate > span {
   width: 42%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
-  animation: beam-sweep 1.35s linear infinite;
+  animation: indeterminate-sweep 1.15s ease-in-out infinite;
 }
 
-@keyframes beam-sweep {
+@keyframes liquid-shimmer {
   from { transform: translateX(-120%); }
   to { transform: translateX(280%); }
 }
-@keyframes install-shimmer {
-  0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.28); }
+@keyframes indeterminate-sweep {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
 }
 @keyframes complete-flash {
   0% { background: transparent; }
@@ -621,10 +624,10 @@ html:not(.dark) .flyout-specular {
   .pane-swap,
   .icon-btn.spinning svg,
   .queue-row,
-  .queue-row.installing .progress > span,
   .queue-row.completed,
   .progress > span,
   .progress > span::after,
+  .progress.indeterminate > span,
   .check-draw,
   .check-draw path {
     animation: none !important;

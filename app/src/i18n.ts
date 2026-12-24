@@ -47,6 +47,7 @@ export const copy = {
   checkNow: "Check now",
   speed: "{speed}/s",
   percent: "{n}%",
+  installing: "Installing",
 } as const;
 
 export type MessageKey = keyof typeof copy;
