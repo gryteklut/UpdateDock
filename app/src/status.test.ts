@@ -5,7 +5,7 @@ import { compactVersion, deriveOverallStatus, formatBytesPerSecond, statusPhrase
 
 describe("i18n", () => {
   it("uses English copy for the up-to-date hero", () => {
-    expect(t("upToDate")).toBe("All up to date");
+    expect(t("upToDate")).toBe("Up to date");
     expect(copy.updateWhenClosed).toBe("Update on close");
     expect(copy.deferHour).toBe("Defer 1h");
   });
@@ -22,7 +22,7 @@ describe("status", () => {
   it("derives updating from an active queue", () => {
     const state = scenarioState("updating");
     expect(deriveOverallStatus(state)).toBe("updating");
-    expect(statusPhrase(state)).toBe("Updating 2 apps");
+    expect(statusPhrase(state)).toBe("Updating 2");
     expect(state.waiting[0]?.packageId).toBe("Google.Chrome");
     expect(state.waiting[0]?.hidden).toBe(true);
     expect(visibleWaiting(state.waiting)).toHaveLength(0);
@@ -32,7 +32,7 @@ describe("status", () => {
     const state = scenarioState("updating");
     state.queue = [{ ...state.queue[0], status: "completed", phase: "completed", progress: 100, bytesPerSecond: null }];
     expect(deriveOverallStatus(state)).toBe("updating");
-    expect(statusPhrase({ ...state, overallStatus: "updating" })).toBe("Updating 1 app");
+    expect(statusPhrase({ ...state, overallStatus: "updating" })).toBe("Updating 1");
   });
 
   it("formats download speed", () => {

@@ -433,8 +433,8 @@ fn hide_flyout(app: AppHandle) {
 #[tauri::command]
 fn resize_flyout(app: AppHandle, height: u32) {
     if let Some(window) = app.get_webview_window("main") {
-        let clamped = height.clamp(92, 440);
-        let _ = window.set_size(tauri::LogicalSize::new(300.0, clamped as f64));
+        let clamped = height.clamp(46, 440);
+        let _ = window.set_size(tauri::LogicalSize::new(256.0, clamped as f64));
         position_flyout(&window);
     }
 }

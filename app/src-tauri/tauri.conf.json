@@ -14,8 +14,8 @@
       {
         "label": "main",
         "title": "UpdateDock",
-        "width": 300,
-        "height": 98,
+        "width": 256,
+        "height": 48,
         "resizable": false,
         "decorations": false,
         "transparent": true,

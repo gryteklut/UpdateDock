@@ -90,7 +90,8 @@ export function updatedTodayCount(state: UpdateState | null): number {
 }
 
 export function shortName(name: string): string {
-  return name.replace(/^Google /, "").replace(/^Mozilla /, "").replace(/^Microsoft /, "");
+  const stripped = name.replace(/^Google /, "").replace(/^Mozilla /, "").replace(/^Microsoft /, "");
+  return stripped === "Visual Studio Code" ? "VS Code" : stripped;
 }
 
 export function compactVersion(version: string): string {

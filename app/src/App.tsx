@@ -83,10 +83,6 @@ function RefreshIcon() {
   );
 }
 
-function logTitle(name: string): string {
-  return shortName(name).split(/\s+/)[0] ?? shortName(name);
-}
-
 function statusSafe(state: UpdateState | null): string {
   return state?.overallStatus ?? "checking";
 }
@@ -113,8 +109,8 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [flyoutOpen, setFlyoutOpen] = useState(native ? false : (query.flyout ?? true));
   const closeTimerRef = useRef<number | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(query.expand);
-  const [policyOpen, setPolicyOpen] = useState(query.policy);
+  const [historyOpen, setHistoryOpen] = useState(query.expand || query.policy || query.excluded);
+  const [policyOpen, setPolicyOpen] = useState(query.policy || query.excluded);
   const [excludedOpen, setExcludedOpen] = useState(query.excluded);
   const historyDrawer = useDrawer(historyOpen, query.freeze);
   const policyDrawer = useDrawer(policyOpen, query.freeze);
@@ -155,11 +151,23 @@ export default function App() {
         setLogItem(null);
         return;
       }
+      if (excludedOpen) {
+        setExcludedOpen(false);
+        return;
+      }
+      if (policyOpen) {
+        setPolicyOpen(false);
+        return;
+      }
+      if (historyOpen) {
+        setHistoryOpen(false);
+        return;
+      }
       closeFlyout();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [logItem, native]);
+  }, [logItem, excludedOpen, policyOpen, historyOpen, native]);
 
   useEffect(() => {
     let unsub = () => undefined as void;
@@ -235,7 +243,7 @@ export default function App() {
     : "checking";
   const phrase = statusPhrase(state ? { ...state, overallStatus: status, waiting: shownWaiting } : null);
   const todayCount = updatedTodayCount(state);
-  const footerLabel =
+  const todayLabel =
     todayCount === 1 ? t("updatedTodayOne") : todayCount > 0 ? t("updatedToday", { n: todayCount }) : t("recentUpdates");
 
   async function openLog(item: HistoryItem | QueueItem) {
@@ -250,24 +258,33 @@ export default function App() {
     else engineRef.current?.dispatch({ type, packageId });
   }
 
+  function closeDisclosure() {
+    setHistoryOpen(false);
+    setPolicyOpen(false);
+    setExcludedOpen(false);
+  }
+
   function applyScenario(id: ScenarioId) {
     engineRef.current?.applyScenario(id);
     openFlyout();
-    setPolicyOpen(false);
+    closeDisclosure();
     if (id === "history-log") {
       setHistoryOpen(true);
       const item = engineRef.current?.state.history.find((h) => h.result === "failed");
       if (item) void openLog(item);
     } else {
-      setHistoryOpen(false);
       setLogItem(null);
     }
   }
 
   const appliedTheme = resolveTheme(themeMode);
   const recent = (state?.history ?? []).slice(0, 5);
-
-  const calm = !logItem && !historyDrawer.present && !policyDrawer.present && (state?.queue.length ?? 0) === 0 && shownWaiting.length === 0;
+  const idleRest =
+    !logItem &&
+    (state?.queue.length ?? 0) === 0 &&
+    shownWaiting.length === 0 &&
+    (status === "up_to_date" || status === "checking");
+  const calm = idleRest && !historyDrawer.present && !policyDrawer.present;
 
   useEffect(() => {
     const nextAura = status === "updating" || status === "checking" ? "updating" : status === "error" ? "error" : "idle";
@@ -315,9 +332,30 @@ export default function App() {
     event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
   }
 
+  function toggleHistory() {
+    setHistoryOpen((open) => {
+      if (open) {
+        setPolicyOpen(false);
+        setExcludedOpen(false);
+      }
+      return !open;
+    });
+  }
+
+  const todayButton = (
+    <button
+      className="today-btn"
+      aria-expanded={historyOpen}
+      aria-controls="history-drawer"
+      onClick={toggleHistory}
+    >
+      {todayLabel}
+    </button>
+  );
+
   const flyout = (
     <section
-      className={`flyout${calm ? " calm" : ""}${query.freeze ? " still" : ""}`}
+      className={`flyout${calm ? " calm" : ""}${idleRest ? " idle" : ""}${query.freeze ? " still" : ""}`}
       ref={flyoutRef}
       role="dialog"
       aria-modal="false"
@@ -336,7 +374,7 @@ export default function App() {
         <div className={`log-pane pane-swap${query.freeze ? " still" : ""}`}>
           <header className="flyout-header">
             <button className="text-btn back-btn" onClick={() => setLogItem(null)}>
-              ← {logTitle(logItem.name)}
+              ← {shortName(logItem.name)}
             </button>
             <button
               className="text-btn copy-btn"
@@ -353,7 +391,7 @@ export default function App() {
       ) : (
         <div className={`pane-swap${query.freeze ? " still" : ""}`}>
           <header className="flyout-header">
-            <img src={heroIconFor(status)} alt="" width={18} height={18} />
+            <img src={heroIconFor(status)} alt="" width={16} height={16} />
             <div
               className="header-phrase"
               aria-live={status === "error" ? undefined : "polite"}
@@ -361,8 +399,9 @@ export default function App() {
             >
               {phrase}
             </div>
+            {idleRest && todayButton}
             <button
-              className={`icon-btn${refreshSpin ? " spinning" : ""}`}
+              className={`icon-btn${idleRest ? " hover-reveal" : ""}${refreshSpin ? " spinning" : ""}`}
               onClick={() => {
                 setRefreshSpin(true);
                 void act("check_now");
@@ -393,58 +432,51 @@ export default function App() {
 
           <div
             id="history-drawer"
-            className={`drawer flyout-body history-pane${historyDrawer.expanded ? " open" : ""}${query.freeze ? " still" : ""}`}
+            className={`drawer history-pane${historyDrawer.expanded ? " open" : ""}${query.freeze ? " still" : ""}`}
             hidden={historyDrawer.hidden}
             onTransitionEnd={historyDrawer.onTransitionEnd}
           >
-            {recent.length === 0 && <p className="muted">{t("historyEmpty")}</p>}
+            {recent.length === 0 && <p className="muted empty-note">{t("historyEmpty")}</p>}
             {recent.map((item) => (
               <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
                 <span className={item.result === "failed" ? "fail-name" : "app-name"}>{shortName(item.name)}</span>
                 <span className="muted">{compactVersion(item.toVersion)}</span>
               </button>
             ))}
+
+            {state && (
+              <>
+                <button
+                  className="policy-toggle"
+                  aria-expanded={policyOpen}
+                  aria-controls="policy-drawer"
+                  onClick={() => setPolicyOpen((open) => !open)}
+                >
+                  {t("policy")}
+                </button>
+                <div
+                  id="policy-drawer"
+                  className={`drawer${policyDrawer.expanded ? " open" : ""}${query.freeze ? " still" : ""}`}
+                  hidden={policyDrawer.hidden}
+                  onTransitionEnd={policyDrawer.onTransitionEnd}
+                >
+                  <PolicyPane
+                    config={config}
+                    state={state}
+                    excludedOpen={excludedOpen}
+                    excludedPresent={excludedDrawer.present}
+                    excludedExpanded={excludedDrawer.expanded}
+                    excludedHidden={excludedDrawer.hidden}
+                    freeze={query.freeze}
+                    onExcludedTransitionEnd={excludedDrawer.onTransitionEnd}
+                    onToggleExcluded={() => setExcludedOpen((open) => !open)}
+                  />
+                </div>
+              </>
+            )}
           </div>
 
-          {state && (
-            <div
-              id="policy-drawer"
-              className={`drawer${policyDrawer.expanded ? " open" : ""}${query.freeze ? " still" : ""}`}
-              hidden={policyDrawer.hidden}
-              onTransitionEnd={policyDrawer.onTransitionEnd}
-            >
-              <PolicyPane
-                config={config}
-                state={state}
-                excludedOpen={excludedOpen}
-                excludedPresent={excludedDrawer.present}
-                excludedExpanded={excludedDrawer.expanded}
-                excludedHidden={excludedDrawer.hidden}
-                freeze={query.freeze}
-                onExcludedTransitionEnd={excludedDrawer.onTransitionEnd}
-                onToggleExcluded={() => setExcludedOpen((open) => !open)}
-              />
-            </div>
-          )}
-
-          <footer className="flyout-footer">
-            <button
-              className="footer-link"
-              aria-expanded={historyOpen}
-              aria-controls="history-drawer"
-              onClick={() => setHistoryOpen((open) => !open)}
-            >
-              {footerLabel}
-            </button>
-            <button
-              className="footer-link"
-              aria-expanded={policyOpen}
-              aria-controls="policy-drawer"
-              onClick={() => setPolicyOpen((open) => !open)}
-            >
-              {t("policy")}
-            </button>
-          </footer>
+          {!idleRest && <div className="today-slot">{todayButton}</div>}
         </div>
       )}
       </div>
@@ -462,7 +494,7 @@ export default function App() {
 
       <div className="demo-bar" role="toolbar" aria-label={t("demoBar")}>
         <span className="label">{t("demoBar")}</span>
-        <button className="chip" onClick={() => { engineRef.current?.runUpdate(); setHistoryOpen(false); setPolicyOpen(false); setLogItem(null); openFlyout(); }}>{t("demoRun")}</button>
+        <button className="chip" onClick={() => { engineRef.current?.runUpdate(); closeDisclosure(); setLogItem(null); openFlyout(); }}>{t("demoRun")}</button>
         <button className="chip" onClick={() => applyScenario("waiting")}>{t("demoWaiting")}</button>
         <button className="chip" onClick={() => applyScenario("error")}>{t("demoError")}</button>
         <button className="chip" onClick={() => applyScenario("history-log")}>{t("demoHistory")}</button>
@@ -573,15 +605,13 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
   const speed = formatBytesPerSecond(item.bytesPerSecond);
   const version = compactVersion(item.availableVersion);
   const meta =
-    item.status === "failed"
+    failed
       ? "Failed"
-      : completed
-        ? version
-        : queued
-          ? version
-          : speed
-            ? `${version}  ${t("speed", { speed })}`
-            : `${version}  ${t("percent", { n: Math.round(item.progress) })}`;
+      : completed || queued
+        ? ""
+        : speed
+          ? t("speed", { speed })
+          : t("percent", { n: Math.round(item.progress) });
   return (
     <button
       className={`queue-row${queued ? " queued" : ""}${installing ? " installing" : ""}${completed ? " completed" : ""}${failed ? " failed" : ""}`}
@@ -590,7 +620,8 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
       <div className="row-line">
         {completed && <CheckDraw />}
         <span className="app-name">{shortName(item.name)}</span>
-        <span className="row-meta" role={failed ? "alert" : undefined}>{meta}</span>
+        {!queued && <span className="row-version">{version}</span>}
+        {meta && <span className="row-meta" role={failed ? "alert" : undefined}>{meta}</span>}
       </div>
       {!queued && !completed && !failed && (
         <div
@@ -626,7 +657,6 @@ function WaitingRow({
       {item.deferUntil && <div className="muted defer-note">{t("deferredUntil", { time: formatClock(item.deferUntil) })}</div>}
       <div className="wait-actions">
         <button className="text-btn" onClick={onWhenClosed}>{t("updateWhenClosed")}</button>
-        <span className="dot">·</span>
         <button className="text-btn" onClick={onDefer}>{t("deferHour")}</button>
       </div>
     </div>
