@@ -29,12 +29,14 @@ struct WatchGuard(Mutex<Option<RecommendedWatcher>>);
 
 struct FlyoutGuard {
     last_shown: Mutex<Option<Instant>>,
+    hide_token: Mutex<u64>,
 }
 
 impl Default for FlyoutGuard {
     fn default() -> Self {
         Self {
             last_shown: Mutex::new(None),
+            hide_token: Mutex::new(0),
         }
     }
 }
@@ -332,11 +334,22 @@ fn position_flyout(window: &WebviewWindow) {
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
+fn bump_hide_token(app: &AppHandle) -> u64 {
+    if let Ok(mut token) = app.state::<FlyoutGuard>().hide_token.lock() {
+        *token = token.wrapping_add(1);
+        *token
+    } else {
+        0
+    }
+}
+
 fn show_flyout(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        let _ = bump_hide_token(app);
         position_flyout(&window);
         let _ = window.show();
         let _ = window.set_focus();
+        let _ = app.emit("flyout-shown", ());
         if let Ok(mut stamp) = app.state::<FlyoutGuard>().last_shown.lock() {
             *stamp = Some(Instant::now());
         }
@@ -349,10 +362,34 @@ fn hide_flyout_window(app: &AppHandle) {
     }
 }
 
+fn request_hide_flyout(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if !window.is_visible().unwrap_or(false) {
+            return;
+        }
+        let token = bump_hide_token(app);
+        let _ = app.emit("flyout-hide", ());
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(280));
+            let current = handle
+                .state::<FlyoutGuard>()
+                .hide_token
+                .lock()
+                .ok()
+                .map(|value| *value)
+                .unwrap_or(0);
+            if current == token {
+                hide_flyout_window(&handle);
+            }
+        });
+    }
+}
+
 fn toggle_flyout(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
+            request_hide_flyout(app);
         } else {
             show_flyout(app);
         }
@@ -389,6 +426,7 @@ fn recently_shown(app: &AppHandle) -> bool {
 
 #[tauri::command]
 fn hide_flyout(app: AppHandle) {
+    let _ = bump_hide_token(&app);
     hide_flyout_window(&app);
 }
 
@@ -512,7 +550,7 @@ pub fn run() {
                 window.on_window_event(move |event| {
                     if let WindowEvent::Focused(false) = event {
                         if !recently_shown(&handle) {
-                            hide_flyout_window(&handle);
+                            request_hide_flyout(&handle);
                         }
                     }
                 });

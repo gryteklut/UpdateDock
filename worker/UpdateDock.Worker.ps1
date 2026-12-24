@@ -297,6 +297,7 @@ for ($i = 0; $i -lt $queue.Count; $i++) {
     $state = New-UpdateDockState -OverallStatus $overall -WingetPath $winget -PolicySnapshot $config.policy `
         -Queue $queue -Waiting $waiting -History $history -LastCheckAt $now -LastSuccessAt $lastSuccess
     Write-UpdateDockAtomicJson -Path $paths.State -Object $state
+    if ($ok) { Start-Sleep -Milliseconds 780 }
 }
 
 # Drop completed items from the live queue; keep failures visible until next successful check.

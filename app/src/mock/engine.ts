@@ -17,7 +17,7 @@ function iso(offsetMs = 0): string {
 function summarize(state: UpdateState): UpdateState["summary"] {
   return {
     pending: state.queue.filter((q) => q.status === "queued").length,
-    updating: state.queue.filter((q) => q.status === "downloading" || q.status === "installing").length,
+    updating: state.queue.filter((q) => q.status === "downloading" || q.status === "installing" || q.status === "completed").length,
     waiting: state.waiting.filter((item) => !item.hidden).length,
     updated: state.history.filter((h) => h.result === "updated").length,
     failed: state.history.filter((h) => h.result === "failed").length,
@@ -189,6 +189,8 @@ export class MockWingetEngine {
   state: UpdateState;
   logs = new Map<string, string>();
   private timer: number | null = null;
+  private finishTimer: number | null = null;
+  private installTicks = 0;
   private listeners = new Set<(state: UpdateState) => void>();
 
   constructor(initial: ScenarioId = "updating") {
@@ -224,6 +226,11 @@ export class MockWingetEngine {
       window.clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.finishTimer != null) {
+      window.clearTimeout(this.finishTimer);
+      this.finishTimer = null;
+    }
+    this.installTicks = 0;
   }
 
   runUpdate() {
@@ -279,12 +286,14 @@ export class MockWingetEngine {
     const queue = this.state.queue.map((item) => ({ ...item }));
     const current = queue.find((q) => q.status === "downloading" || q.status === "installing");
     if (!current) {
+      if (queue.some((q) => q.status === "completed") || this.finishTimer != null) return;
       const next = queue.find((q) => q.status === "queued");
       if (next) {
         next.status = "downloading";
         next.phase = "downloading";
         next.progress = 4;
         next.bytesPerSecond = 3_200_000 + Math.round(Math.random() * 1_800_000);
+        this.installTicks = 0;
         this.state = withDerived({ ...this.state, queue, overallStatus: "updating" });
         this.emit();
         return;
@@ -309,36 +318,70 @@ export class MockWingetEngine {
         current.phase = "installing";
         current.progress = 100;
         current.bytesPerSecond = null;
+        this.installTicks = 0;
       }
     } else if (current.status === "installing") {
       current.progress = 100;
-      const finished: HistoryItem = {
-        id: `h-${current.packageId}-${Date.now()}`,
-        packageId: current.packageId,
-        name: current.name,
-        fromVersion: current.currentVersion,
-        toVersion: current.availableVersion,
-        result: "updated",
-        startedAt: iso(-20_000),
-        finishedAt: iso(),
-        exitCode: 0,
-        logFile: `${current.packageId}.log`,
-        message: "Successfully installed",
-      };
-      this.logs.set(current.packageId, logFor(current.packageId));
-      const rest = queue.filter((q) => q.packageId !== current.packageId);
-      this.state = withDerived({
-        ...this.state,
-        queue: rest,
-        history: [finished, ...this.state.history],
-        lastSuccessAt: iso(),
-      });
+      this.installTicks += 1;
+      if (this.installTicks < 5) {
+        this.state = withDerived({ ...this.state, queue, overallStatus: "updating" });
+        this.emit();
+        return;
+      }
+      current.status = "completed";
+      current.phase = "completed";
+      this.state = withDerived({ ...this.state, queue, overallStatus: "updating" });
       this.emit();
+      const packageId = current.packageId;
+      this.finishTimer = window.setTimeout(() => this.settleCompleted(packageId), 780);
       return;
     }
 
     this.state = withDerived({ ...this.state, queue, overallStatus: "updating" });
     this.emit();
+  }
+
+  private settleCompleted(packageId: string) {
+    this.finishTimer = null;
+    const current = this.state.queue.find((item) => item.packageId === packageId);
+    if (!current) return;
+    const finished: HistoryItem = {
+      id: `h-${current.packageId}-${Date.now()}`,
+      packageId: current.packageId,
+      name: current.name,
+      fromVersion: current.currentVersion,
+      toVersion: current.availableVersion,
+      result: "updated",
+      startedAt: iso(-20_000),
+      finishedAt: iso(),
+      exitCode: 0,
+      logFile: `${current.packageId}.log`,
+      message: "Successfully installed",
+    };
+    this.logs.set(current.packageId, logFor(current.packageId));
+    const rest = this.state.queue.filter((item) => item.packageId !== packageId);
+    this.installTicks = 0;
+    if (rest.length === 0) {
+      const remainingWaiting = this.state.waiting.filter((item) => !item.hidden);
+      this.stop();
+      this.state = withDerived({
+        ...this.state,
+        queue: [],
+        history: [finished, ...this.state.history],
+        overallStatus: remainingWaiting.length ? "waiting" : "up_to_date",
+        lastSuccessAt: iso(),
+      });
+      this.emit();
+      return;
+    }
+    this.state = withDerived({
+      ...this.state,
+      queue: rest,
+      history: [finished, ...this.state.history],
+      lastSuccessAt: iso(),
+    });
+    this.emit();
+    this.startLiveProgress();
   }
 
   private seedLogs() {

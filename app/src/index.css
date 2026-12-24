@@ -76,9 +76,13 @@ html.dark .preview-wallpaper {
 }
 
 .flyout {
+  --mx: 50%;
+  --my: 0%;
+  --aura: transparent;
   width: 300px;
   display: flex;
   flex-direction: column;
+  position: relative;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
@@ -87,6 +91,117 @@ html.dark .preview-wallpaper {
   overflow: hidden;
   backdrop-filter: blur(40px) saturate(1.5);
   -webkit-backdrop-filter: blur(40px) saturate(1.5);
+  transform-origin: bottom right;
+  transition: height 0.46s cubic-bezier(0.22, 1.12, 0.36, 1);
+}
+
+.flyout.opening {
+  animation: flyout-in 0.42s cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+
+.flyout.closing {
+  animation: flyout-out 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+
+.flyout.still {
+  animation: none;
+  transition: none;
+}
+
+.flyout-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.flyout-aura,
+.flyout-specular {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.flyout-aura {
+  z-index: 0;
+  background: radial-gradient(120% 70% at 50% -10%, var(--aura), transparent 62%);
+  opacity: 0.9;
+  transition: background 0.45s ease, opacity 0.45s ease;
+}
+
+.flyout[data-aura="updating"] { --aura: rgba(74, 163, 224, 0.22); }
+.flyout[data-aura="error"] { --aura: rgba(196, 43, 28, 0.18); }
+.flyout[data-aura="success"] {
+  --aura: rgba(46, 184, 122, 0.28);
+}
+.flyout[data-aura="success"] .flyout-aura {
+  animation: aura-pulse 0.9s ease;
+}
+
+.flyout-specular {
+  z-index: 2;
+  opacity: 0;
+  background:
+    radial-gradient(180px 120px at var(--mx) var(--my), rgba(255, 255, 255, 0.16), transparent 58%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.10), transparent 42%);
+  mix-blend-mode: screen;
+  transition: opacity 0.25s ease;
+}
+
+.flyout:hover .flyout-specular { opacity: 1; }
+
+html:not(.dark) .flyout-specular {
+  mix-blend-mode: soft-light;
+  background:
+    radial-gradient(180px 120px at var(--mx) var(--my), rgba(255, 255, 255, 0.55), transparent 58%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.22), transparent 42%);
+}
+
+@keyframes flyout-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes flyout-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+    filter: blur(6px);
+  }
+}
+
+@keyframes aura-pulse {
+  0% { opacity: 0.2; }
+  35% { opacity: 1; }
+  100% { opacity: 0.9; }
+}
+
+.pane-swap {
+  animation: pane-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pane-expand {
+  animation: pane-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pane-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .preview-desktop .flyout {
@@ -139,6 +254,13 @@ html.dark .preview-wallpaper {
   font-size: 13px;
 }
 .icon-btn:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.icon-btn.spinning svg {
+  animation: refresh-spin 0.72s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+@keyframes refresh-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
 
 .flyout-body { padding: 0 12px 8px; }
 
@@ -173,20 +295,78 @@ html.dark .preview-wallpaper {
 
 .app-name { font-weight: 500; flex: 1; min-width: 0; }
 .muted { color: var(--muted); font-size: 12px; }
-.row-meta { color: var(--muted); font-size: 12px; margin-left: auto; text-align: right; white-space: nowrap; }
+.row-meta {
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 
+.queue-row {
+  transition: opacity 0.28s ease, background 0.28s ease, transform 0.28s ease;
+}
 .queue-row.queued { opacity: 0.48; }
+.queue-row.installing .progress > span {
+  animation: install-shimmer 1.1s ease-in-out infinite;
+}
+.queue-row.completed {
+  animation: complete-flash 0.78s ease;
+}
+.queue-row.completed .app-name { color: #3dbe86; }
+
+.check-draw {
+  color: #3dbe86;
+  flex: 0 0 auto;
+}
+.check-draw path {
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  animation: check-draw 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
 
 .progress {
   margin-top: 5px;
   height: 1.5px;
   background: var(--progress-track);
-  overflow: hidden;
+  overflow: visible;
+  border-radius: 99px;
 }
 .progress > span {
   display: block;
+  position: relative;
   height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
   background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.progress > span::after {
+  content: "";
+  position: absolute;
+  inset: -2px auto -2px 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+  animation: beam-sweep 1.35s linear infinite;
+}
+
+@keyframes beam-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(280%); }
+}
+@keyframes install-shimmer {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.35); }
+}
+@keyframes complete-flash {
+  0% { background: transparent; }
+  30% { background: color-mix(in srgb, #3dbe86 16%, transparent); }
+  100% { background: transparent; }
+}
+@keyframes check-draw {
+  to { stroke-dashoffset: 0; }
 }
 
 .wait-row {
@@ -361,12 +541,35 @@ html.dark .preview-wallpaper {
 }
 .tray-btn:hover, .tray-btn.open { background: color-mix(in srgb, var(--text) 8%, transparent); }
 
+@media (prefers-reduced-motion: reduce) {
+  .flyout,
+  .flyout.opening,
+  .flyout.closing,
+  .flyout-aura,
+  .flyout-specular,
+  .pane-swap,
+  .pane-expand,
+  .icon-btn.spinning svg,
+  .queue-row,
+  .queue-row.installing .progress > span,
+  .queue-row.completed,
+  .progress > span,
+  .progress > span::after,
+  .check-draw path {
+    animation: none !important;
+    transition: none !important;
+    filter: none !important;
+  }
+  .check-draw path { stroke-dashoffset: 0; }
+  .flyout:hover .flyout-specular { opacity: 0; }
+}
+
 @media (max-width: 640px) {
   .preview-desktop .flyout {
     right: 8px;
     left: 8px;
     width: auto;
-    bottom: 104px;
+    bottom: 124px;
   }
   .demo-bar {
     left: 8px;

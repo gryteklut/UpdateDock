@@ -28,6 +28,13 @@ describe("status", () => {
     expect(visibleWaiting(state.waiting)).toHaveLength(0);
   });
 
+  it("keeps the header updating while a completed row is still visible", () => {
+    const state = scenarioState("updating");
+    state.queue = [{ ...state.queue[0], status: "completed", phase: "completed", progress: 100, bytesPerSecond: null }];
+    expect(deriveOverallStatus(state)).toBe("updating");
+    expect(statusPhrase({ ...state, overallStatus: "updating" })).toBe("Updating 1 app");
+  });
+
   it("formats download speed", () => {
     expect(formatBytesPerSecond(4_823_449)).toBe("4.8 MB");
   });

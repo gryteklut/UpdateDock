@@ -275,7 +275,7 @@ function Get-UpdateDockOverallStatus {
     if ($Phase -eq 'checking') { return 'checking' }
     $q = @($Queue)
     $w = @($Waiting)
-    if ($q | Where-Object { $_.status -in @('downloading', 'installing', 'queued') }) {
+    if ($q | Where-Object { $_.status -in @('downloading', 'installing', 'queued', 'completed') }) {
         return 'updating'
     }
     if ($w.Count -gt 0) { return 'waiting' }

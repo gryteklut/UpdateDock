@@ -75,6 +75,10 @@ Describe 'Overall status' {
         $q = @([pscustomobject]@{ status = 'downloading' })
         Get-UpdateDockOverallStatus -Queue $q -Waiting @() -History @() | Should -Be 'updating'
     }
+    It 'keeps updating while a completed row is still on screen' {
+        $q = @([pscustomobject]@{ status = 'completed' })
+        Get-UpdateDockOverallStatus -Queue $q -Waiting @() -History @() | Should -Be 'updating'
+    }
     It 'reports waiting when apps are open' {
         $w = @([pscustomobject]@{ packageId = 'Google.Chrome' })
         Get-UpdateDockOverallStatus -Queue @() -Waiting $w -History @() | Should -Be 'waiting'

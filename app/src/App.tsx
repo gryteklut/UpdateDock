@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   hideNativeFlyout,
+  listenNativeFlyout,
   listenNativeState,
   loadNativeConfig,
   loadNativeLog,
@@ -12,6 +13,7 @@ import { defaultConfig } from "./config";
 import { t } from "./i18n";
 import { logFor } from "./logs";
 import { isTauriRuntime, MockWingetEngine } from "./mock/engine";
+import { prefersReducedMotion, useMorphHeight } from "./motion";
 import {
   compactVersion,
   formatBytesPerSecond,
@@ -85,11 +87,24 @@ function logTitle(name: string): string {
   return shortName(name).split(/\s+/)[0] ?? shortName(name);
 }
 
+function statusSafe(state: UpdateState | null): string {
+  return state?.overallStatus ?? "checking";
+}
+
+function CheckDraw() {
+  return (
+    <svg className="check-draw" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3.2 8.2 6.4 11.3 12.8 4.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export default function App() {
   const query = useMemo(() => readQuery(), []);
   const native = isTauriRuntime();
   const engineRef = useRef<MockWingetEngine | null>(null);
   const flyoutRef = useRef<HTMLElement | null>(null);
+  const flyoutInnerRef = useRef<HTMLDivElement | null>(null);
 
   const [config, setConfig] = useState<AppConfig>(defaultConfig);
   const [state, setState] = useState<UpdateState | null>(null);
@@ -98,10 +113,19 @@ export default function App() {
   const [logText, setLogText] = useState("");
   const [copied, setCopied] = useState(false);
   const [flyoutOpen, setFlyoutOpen] = useState(query.flyout ?? true);
+  const [flyoutMounted, setFlyoutMounted] = useState(query.flyout ?? true);
+  const [flyoutPhase, setFlyoutPhase] = useState<"opening" | "open" | "closing">(
+    native ? "open" : query.flyout === false ? "closing" : "opening",
+  );
+  const closeTimerRef = useRef<number | null>(null);
   const [historyOpen, setHistoryOpen] = useState(query.expand);
   const [policyOpen, setPolicyOpen] = useState(query.policy);
   const [excludedOpen, setExcludedOpen] = useState(query.excluded);
   const [clock, setClock] = useState(taskbarClock);
+  const [refreshSpin, setRefreshSpin] = useState(false);
+  const [aura, setAura] = useState<"idle" | "updating" | "success" | "error">("idle");
+  const historyLenRef = useRef(0);
+  const statusRef = useRef(statusSafe(null));
 
   useEffect(() => {
     document.documentElement.style.setProperty("--accent", config.branding.accentColor);
@@ -133,8 +157,7 @@ export default function App() {
         setLogItem(null);
         return;
       }
-      if (native) void hideNativeFlyout();
-      else setFlyoutOpen(false);
+      closeFlyout();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -187,7 +210,21 @@ export default function App() {
     const observer = new ResizeObserver(sync);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [native, state, logItem, historyOpen, policyOpen]);
+  }, [native, state, logItem, historyOpen, policyOpen, excludedOpen]);
+
+  useMorphHeight(flyoutRef, flyoutInnerRef, flyoutMounted);
+
+  useEffect(() => {
+    if (!native) return;
+    let stop = () => undefined as void;
+    void listenNativeFlyout(
+      () => openFlyout(),
+      () => closeFlyout(),
+    ).then((unsub) => {
+      stop = unsub;
+    });
+    return () => stop();
+  }, [native]);
 
   const shownWaiting = visibleWaiting(state?.waiting ?? []);
   const status = state
@@ -214,7 +251,7 @@ export default function App() {
 
   function applyScenario(id: ScenarioId) {
     engineRef.current?.applyScenario(id);
-    setFlyoutOpen(true);
+    openFlyout();
     setPolicyOpen(false);
     if (id === "history-log") {
       setHistoryOpen(true);
@@ -231,10 +268,79 @@ export default function App() {
 
   const calm = !logItem && !historyOpen && !policyOpen && (state?.queue.length ?? 0) === 0 && shownWaiting.length === 0;
 
+  useEffect(() => {
+    const nextAura = status === "updating" || status === "checking" ? "updating" : status === "error" ? "error" : "idle";
+    const historyLen = state?.history.length ?? 0;
+    const finishedOne = historyLen > historyLenRef.current && historyLenRef.current > 0;
+    const finishedAll = statusRef.current === "updating" && status === "up_to_date";
+    historyLenRef.current = historyLen;
+    statusRef.current = status;
+    if ((finishedOne || finishedAll) && !prefersReducedMotion()) {
+      setAura("success");
+      const id = window.setTimeout(() => setAura(nextAura), 900);
+      return () => window.clearTimeout(id);
+    }
+    setAura(nextAura);
+  }, [state?.history.length, status]);
+
+  function openFlyout() {
+    if (closeTimerRef.current != null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setFlyoutMounted(true);
+    setFlyoutOpen(true);
+    setFlyoutPhase(query.freeze || prefersReducedMotion() ? "open" : "opening");
+  }
+
+  function closeFlyout() {
+    if (closeTimerRef.current != null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (prefersReducedMotion() || query.freeze) {
+      setFlyoutOpen(false);
+      if (native) void hideNativeFlyout();
+      else setFlyoutMounted(false);
+      return;
+    }
+    setFlyoutOpen(false);
+    setFlyoutPhase("closing");
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      if (native) {
+        void hideNativeFlyout();
+        setFlyoutPhase("open");
+      } else {
+        setFlyoutMounted(false);
+      }
+    }, 220);
+  }
+
+  function trackSpecular(event: ReactPointerEvent<HTMLElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+    event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
+  }
+
   const flyout = (
-    <section className={`flyout${calm ? " calm" : ""}`} ref={flyoutRef} role="dialog" aria-label={config.branding.appName}>
+    <section
+      className={`flyout${calm ? " calm" : ""}${query.freeze ? " still" : flyoutPhase === "closing" ? " closing" : flyoutPhase === "opening" ? " opening" : ""}`}
+      ref={flyoutRef}
+      role="dialog"
+      aria-label={config.branding.appName}
+      data-aura={aura}
+      onPointerMove={trackSpecular}
+      onAnimationEnd={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (flyoutPhase === "opening") setFlyoutPhase("open");
+      }}
+    >
+      <div className="flyout-aura" aria-hidden="true" />
+      <div className="flyout-specular" aria-hidden="true" />
+      <div className="flyout-inner" ref={flyoutInnerRef}>
       {logItem ? (
-        <div className="log-pane">
+        <div className="log-pane pane-swap">
           <header className="flyout-header">
             <button className="text-btn back-btn" onClick={() => setLogItem(null)}>
               ← {logTitle(logItem.name)}
@@ -252,11 +358,20 @@ export default function App() {
           <pre className="log-body">{logText}</pre>
         </div>
       ) : (
-        <>
+        <div className="pane-swap">
           <header className="flyout-header">
             <img src={heroIconFor(status)} alt="" width={18} height={18} />
             <div className="header-phrase">{phrase}</div>
-            <button className="icon-btn" onClick={() => void act("check_now")} aria-label={t("checkNow")} title={t("checkNow")}>
+            <button
+              className={`icon-btn${refreshSpin ? " spinning" : ""}`}
+              onClick={() => {
+                setRefreshSpin(true);
+                void act("check_now");
+              }}
+              onAnimationEnd={() => setRefreshSpin(false)}
+              aria-label={t("checkNow")}
+              title={t("checkNow")}
+            >
               <RefreshIcon />
             </button>
           </header>
@@ -278,7 +393,7 @@ export default function App() {
           )}
 
           {historyOpen && (
-            <div className="flyout-body history-pane">
+            <div className="flyout-body history-pane pane-expand">
               {recent.length === 0 && <p className="muted">{t("historyEmpty")}</p>}
               {recent.map((item) => (
                 <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
@@ -290,12 +405,14 @@ export default function App() {
           )}
 
           {policyOpen && state && (
-            <PolicyPane
-              config={config}
-              state={state}
-              excludedOpen={excludedOpen}
-              onToggleExcluded={() => setExcludedOpen((open) => !open)}
-            />
+            <div className="pane-expand">
+              <PolicyPane
+                config={config}
+                state={state}
+                excludedOpen={excludedOpen}
+                onToggleExcluded={() => setExcludedOpen((open) => !open)}
+              />
+            </div>
           )}
 
           <footer className="flyout-footer">
@@ -306,8 +423,9 @@ export default function App() {
               {t("policy")}
             </button>
           </footer>
-        </>
+        </div>
       )}
+      </div>
     </section>
   );
 
@@ -318,11 +436,11 @@ export default function App() {
   return (
     <div className="preview-desktop">
       <div className="preview-wallpaper" />
-      {flyoutOpen && flyout}
+      {flyoutMounted && flyout}
 
       <div className="demo-bar" role="toolbar" aria-label={t("demoBar")}>
         <span className="label">{t("demoBar")}</span>
-        <button className="chip" onClick={() => { engineRef.current?.runUpdate(); setHistoryOpen(false); setLogItem(null); setFlyoutOpen(true); }}>{t("demoRun")}</button>
+        <button className="chip" onClick={() => { engineRef.current?.runUpdate(); setHistoryOpen(false); setPolicyOpen(false); setLogItem(null); openFlyout(); }}>{t("demoRun")}</button>
         <button className="chip" onClick={() => applyScenario("waiting")}>{t("demoWaiting")}</button>
         <button className="chip" onClick={() => applyScenario("error")}>{t("demoError")}</button>
         <button className="chip" onClick={() => applyScenario("history-log")}>{t("demoHistory")}</button>
@@ -343,7 +461,7 @@ export default function App() {
           <span className="taskbar-clock">{clock}</span>
           <button
             className={`tray-btn ${flyoutOpen ? "open" : ""}`}
-            onClick={() => setFlyoutOpen((open) => !open)}
+            onClick={() => (flyoutOpen ? closeFlyout() : openFlyout())}
             aria-label={config.branding.appName}
             title={config.branding.appName}
           >
@@ -403,23 +521,28 @@ function PolicyPane({
 
 function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
   const queued = item.status === "queued";
+  const completed = item.status === "completed";
+  const installing = item.status === "installing";
   const speed = formatBytesPerSecond(item.bytesPerSecond);
   const version = compactVersion(item.availableVersion);
   const meta =
     item.status === "failed"
       ? "Failed"
-      : queued
+      : completed
         ? version
-        : speed
-          ? `${version}  ${t("speed", { speed })}`
-          : `${version}  ${t("percent", { n: Math.round(item.progress) })}`;
+        : queued
+          ? version
+          : speed
+            ? `${version}  ${t("speed", { speed })}`
+            : `${version}  ${t("percent", { n: Math.round(item.progress) })}`;
   return (
-    <button className={`queue-row${queued ? " queued" : ""}`} onClick={onOpen}>
+    <button className={`queue-row${queued ? " queued" : ""}${installing ? " installing" : ""}${completed ? " completed" : ""}`} onClick={onOpen}>
       <div className="row-line">
+        {completed && <CheckDraw />}
         <span className="app-name">{shortName(item.name)}</span>
         <span className="row-meta">{meta}</span>
       </div>
-      {!queued && item.status !== "failed" && (
+      {!queued && !completed && item.status !== "failed" && (
         <div className="progress" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
           <span style={{ width: `${Math.max(item.progress, 2)}%` }} />
         </div>

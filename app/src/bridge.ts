@@ -53,3 +53,14 @@ export async function listenNativeState(onState: (state: UpdateState) => void): 
   const un = await listen<UpdateState>("state-updated", (event) => onState(event.payload));
   return un;
 }
+
+export async function listenNativeFlyout(onShow: () => void, onHide: () => void): Promise<() => void> {
+  if (!isTauriRuntime()) return () => undefined;
+  const { listen } = await import("@tauri-apps/api/event");
+  const stopShow = await listen("flyout-shown", () => onShow());
+  const stopHide = await listen("flyout-hide", () => onHide());
+  return () => {
+    stopShow();
+    stopHide();
+  };
+}

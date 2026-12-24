@@ -7,7 +7,7 @@ export function visibleWaiting(waiting: UpdateState["waiting"]): UpdateState["wa
 
 export function deriveOverallStatus(state: Pick<UpdateState, "overallStatus" | "queue" | "waiting">): OverallStatus {
   if (state.overallStatus === "checking") return "checking";
-  const active = state.queue.filter((q) => q.status === "downloading" || q.status === "installing" || q.status === "queued");
+  const active = state.queue.filter((q) => q.status === "downloading" || q.status === "installing" || q.status === "queued" || q.status === "completed");
   if (active.length > 0) return "updating";
   if (visibleWaiting(state.waiting).length > 0) return "waiting";
   if (state.queue.some((q) => q.status === "failed") || state.overallStatus === "error") return "error";
@@ -44,7 +44,7 @@ export function heroIconFor(status: OverallStatus): string {
 }
 
 export function activeQueueCount(queue: QueueItem[]): number {
-  return queue.filter((q) => q.status === "queued" || q.status === "downloading" || q.status === "installing").length;
+  return queue.filter((q) => q.status === "queued" || q.status === "downloading" || q.status === "installing" || q.status === "completed").length;
 }
 
 export function formatBytesPerSecond(bps: number | null): string | null {
