@@ -5,63 +5,50 @@ import {
   loadNativeConfig,
   loadNativeLog,
   loadNativeState,
+  resizeNativeFlyout,
   sendNativeAction,
 } from "./bridge";
 import { defaultConfig } from "./config";
-import { t, type MessageKey } from "./i18n";
+import { t } from "./i18n";
 import { logFor } from "./logs";
 import { isTauriRuntime, MockWingetEngine } from "./mock/engine";
 import {
-  activeQueueCount,
+  compactVersion,
   formatBytesPerSecond,
   formatClock,
   heroIconFor,
+  shortName,
+  statusPhrase,
   trayIconFor,
-  waitingHeadline,
+  updatedTodayCount,
 } from "./status";
 import type {
   AppConfig,
-  HistoryFilter,
   HistoryItem,
   QueueItem,
   ScenarioId,
   ThemeMode,
   UpdateState,
-  ViewId,
   WaitingItem,
 } from "./types";
-
-const APP_COLORS: Record<string, string> = {
-  "Mozilla.Firefox": "#E66000",
-  "Google.Chrome": "#1A73E8",
-  "Microsoft.VisualStudioCode": "#0078D4",
-  "7zip.7zip": "#1F1F1F",
-  "VideoLAN.VLC": "#FF8800",
-  "Notepad++.Notepad++": "#6A9F3D",
-};
-
-function initials(name: string): string {
-  const parts = name.split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
-}
 
 function readQuery(): {
   scenario: ScenarioId | null;
   theme: ThemeMode | null;
-  view: ViewId | null;
   log: string | null;
   freeze: boolean;
   flyout: boolean | null;
+  expand: boolean;
 } {
   const q = new URLSearchParams(window.location.search);
   const flyoutRaw = q.get("flyout");
   return {
     scenario: q.get("scenario") as ScenarioId | null,
     theme: q.get("theme") as ThemeMode | null,
-    view: q.get("view") as ViewId | null,
     log: q.get("log"),
     freeze: q.get("freeze") === "1",
     flyout: flyoutRaw == null ? null : flyoutRaw !== "0",
+    expand: q.get("expand") === "1" || q.get("scenario") === "history-log",
   };
 }
 
@@ -74,22 +61,64 @@ function taskbarClock(): string {
   return new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
+function RefreshIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M13.2 8A5.2 5.2 0 1 1 11.4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <path d="M11.2 2.4v2.8H14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ThemeIcon({ dark }: { dark: boolean }) {
+  if (dark) {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+        <path
+          d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M12.6 3.4l-1 1M4.4 11.6l-1 1"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M10.6 2.4A5.4 5.4 0 1 0 13.6 10 4.3 4.3 0 0 1 10.6 2.4Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export default function App() {
   const query = useMemo(() => readQuery(), []);
   const native = isTauriRuntime();
   const engineRef = useRef<MockWingetEngine | null>(null);
+  const flyoutRef = useRef<HTMLElement | null>(null);
 
   const [config, setConfig] = useState<AppConfig>(defaultConfig);
   const [state, setState] = useState<UpdateState | null>(null);
-  const [view, setView] = useState<ViewId>(
-    query.view ?? (query.scenario === "history-log" ? "history" : "updates"),
-  );
   const [themeMode, setThemeMode] = useState<ThemeMode>(query.theme ?? "dark");
-  const [filter, setFilter] = useState<HistoryFilter>("all");
   const [logItem, setLogItem] = useState<HistoryItem | QueueItem | null>(null);
   const [logText, setLogText] = useState("");
   const [copied, setCopied] = useState(false);
   const [flyoutOpen, setFlyoutOpen] = useState(query.flyout ?? true);
+  const [historyOpen, setHistoryOpen] = useState(query.expand);
+  const [policyOpen, setPolicyOpen] = useState(false);
   const [clock, setClock] = useState(taskbarClock);
 
   useEffect(() => {
@@ -100,8 +129,7 @@ export default function App() {
   }, [config, native]);
 
   useEffect(() => {
-    const applied = resolveTheme(themeMode);
-    document.documentElement.classList.toggle("dark", applied === "dark");
+    document.documentElement.classList.toggle("dark", resolveTheme(themeMode) === "dark");
   }, [themeMode]);
 
   useEffect(() => {
@@ -144,6 +172,7 @@ export default function App() {
         const pkg = query.log ?? "VideoLAN.VLC";
         const item = engine.state.history.find((h) => h.packageId === pkg) ?? engine.state.history[0];
         if (item) {
+          setHistoryOpen(true);
           setLogItem(item);
           setLogText(engine.getLog(item.packageId));
         }
@@ -158,25 +187,24 @@ export default function App() {
     };
   }, [native, query.freeze, query.log, query.scenario]);
 
-  const status = state?.overallStatus ?? "checking";
-  const summary = (() => {
-    if (!state) return t("checking");
-    if (status === "checking") return t("checking");
-    if (status === "updating") {
-      const n = activeQueueCount(state.queue);
-      return n === 1 ? t("updatingOne") : t("updatingN", { n: Math.max(n, 1) });
-    }
-    if (status === "waiting") return waitingHeadline(state.waiting, (k, v) => t(k, v));
-    if (status === "error") return t("errorTitle");
-    return t("upToDate");
-  })();
+  useEffect(() => {
+    if (!native || !flyoutRef.current) return;
+    const node = flyoutRef.current;
+    const sync = () => {
+      const height = Math.ceil(node.getBoundingClientRect().height);
+      void resizeNativeFlyout(height);
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [native, state, logItem, historyOpen, policyOpen]);
 
-  const summarySub = (() => {
-    if (status === "up_to_date") return t("upToDateSub");
-    if (status === "error") return t("errorSub");
-    if (status === "waiting") return t("waitingTitle");
-    return `${t("lastCheck")}: ${formatClock(state?.lastCheckAt ?? null)}`;
-  })();
+  const status = state?.overallStatus ?? "checking";
+  const phrase = statusPhrase(state);
+  const todayCount = updatedTodayCount(state);
+  const footerLabel =
+    todayCount === 1 ? t("updatedTodayOne") : todayCount > 0 ? t("updatedToday", { n: todayCount }) : t("recentUpdates");
 
   async function openLog(item: HistoryItem | QueueItem) {
     setLogItem(item);
@@ -193,36 +221,31 @@ export default function App() {
   function applyScenario(id: ScenarioId) {
     engineRef.current?.applyScenario(id);
     setFlyoutOpen(true);
+    setPolicyOpen(false);
     if (id === "history-log") {
-      setView("history");
+      setHistoryOpen(true);
       const item = engineRef.current?.state.history.find((h) => h.result === "failed");
       if (item) void openLog(item);
-    } else if (id === "uptodate") {
-      setView("updates");
-      setLogItem(null);
     } else {
-      setView("updates");
+      setHistoryOpen(false);
       setLogItem(null);
     }
   }
 
-  const history = (state?.history ?? []).filter((h) => (filter === "all" ? true : h.result === filter));
   const appliedTheme = resolveTheme(themeMode);
+  const recent = (state?.history ?? []).slice(0, 5);
+
+  const calm = !logItem && !historyOpen && !policyOpen && (state?.queue.length ?? 0) === 0 && (state?.waiting.length ?? 0) === 0;
 
   const flyout = (
-    <section className="flyout" role="dialog" aria-label={config.branding.appName}>
+    <section className={`flyout${calm ? " calm" : ""}`} ref={flyoutRef} role="dialog" aria-label={config.branding.appName}>
       {logItem ? (
         <div className="log-pane">
           <header className="flyout-header">
-            <button className="icon-btn" onClick={() => setLogItem(null)} aria-label={t("back")} title={t("back")}>
-              ‹
+            <button className="text-btn back-btn" onClick={() => setLogItem(null)}>
+              {t("back")}
             </button>
-            <div className="header-copy">
-              <strong>{t("logTitle")}</strong>
-              <span>
-                {logItem.name} · {t("exitCode")} {"exitCode" in logItem ? logItem.exitCode : 0}
-              </span>
-            </div>
+            <div className="header-phrase">{shortName(logItem.name)}</div>
             <button
               className="text-btn"
               onClick={async () => {
@@ -238,109 +261,66 @@ export default function App() {
       ) : (
         <>
           <header className="flyout-header">
-            <img src={heroIconFor(status)} alt="" width={28} height={28} />
-            <div className="header-copy">
-              <strong>{config.branding.appName}</strong>
-              <span className="org-badge">{config.branding.orgBadge}</span>
-            </div>
+            <img src={heroIconFor(status)} alt="" width={18} height={18} />
+            <div className="header-phrase">{phrase}</div>
+            <button className="icon-btn" onClick={() => void act("check_now")} aria-label={t("checkNow")} title={t("checkNow")}>
+              <RefreshIcon />
+            </button>
             <button
               className="icon-btn"
               onClick={() => setThemeMode(appliedTheme === "dark" ? "light" : "dark")}
               aria-label={appliedTheme === "dark" ? t("themeLight") : t("themeDark")}
               title={appliedTheme === "dark" ? t("themeLight") : t("themeDark")}
             >
-              {appliedTheme === "dark" ? "☀" : "☾"}
-            </button>
-            <button className="icon-btn" onClick={() => void act("check_now")} aria-label={t("checkNow")} title={t("checkNow")}>
-              ↻
+              <ThemeIcon dark={appliedTheme === "dark"} />
             </button>
           </header>
 
-          <div className="status-strip">
-            <div className="status-title">{summary}</div>
-            <div className="status-sub">{summarySub}</div>
-          </div>
+          {state && (state.queue.length > 0 || state.waiting.length > 0) && (
+            <div className="flyout-body">
+              {state.queue.map((item) => (
+                <QueueRow key={item.packageId} item={item} onOpen={() => void openLog(item)} />
+              ))}
+              {state.waiting.map((item) => (
+                <WaitingRow
+                  key={item.packageId}
+                  item={item}
+                  onDefer={() => void act("defer", item.packageId)}
+                  onWhenClosed={() => void act("update_when_closed", item.packageId)}
+                />
+              ))}
+            </div>
+          )}
 
-          <div className="seg-tabs" role="tablist">
-            {(["updates", "history", "policy"] as ViewId[]).map((id) => (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={view === id}
-                className={`seg-tab ${view === id ? "active" : ""}`}
-                onClick={() => setView(id)}
-              >
-                {id === "updates" ? t("tabUpdates") : id === "history" ? t("tabHistory") : t("tabPolicy")}
-              </button>
-            ))}
-          </div>
+          {historyOpen && (
+            <div className="flyout-body history-pane">
+              {recent.length === 0 && <p className="muted">{t("historyEmpty")}</p>}
+              {recent.map((item) => (
+                <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
+                  <span className={item.result === "failed" ? "fail-name" : "app-name"}>{shortName(item.name)}</span>
+                  <span className="muted">{compactVersion(item.toVersion)}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="flyout-body">
-            {view === "updates" && state && (
-              <>
-                {state.queue.length > 0 && (
-                  <div className="stack">
-                    {state.queue.map((item) => (
-                      <QueueRow key={item.packageId} item={item} onLog={() => void openLog(item)} />
-                    ))}
-                  </div>
-                )}
-                {state.waiting.map((item) => (
-                  <WaitingCard
-                    key={item.packageId}
-                    item={item}
-                    onDefer={() => void act("defer", item.packageId)}
-                    onWhenClosed={() => void act("update_when_closed", item.packageId)}
-                  />
-                ))}
-                {status === "up_to_date" && (
-                  <div className="policy-compact">
-                    <PolicyRows config={config} state={state} />
-                  </div>
-                )}
-                {state.queue.length === 0 && state.waiting.length === 0 && status !== "up_to_date" && (
-                  <p className="empty">{t("queueEmpty")}</p>
-                )}
-              </>
-            )}
+          {policyOpen && state && (
+            <div className="policy-pane">
+              <div>{t("schedule", { n: config.schedule.intervalHours })}</div>
+              <div>{config.policy.mode === "allowlist" ? t("modeAllowlist") : t("modeBlocklist")}</div>
+              <div>{config.policy.autoUpdate ? t("autoOn") : t("autoOff")}</div>
+              <div>{t("managedBy", { name: config.managedBy ?? "IT" })}</div>
+            </div>
+          )}
 
-            {view === "history" && state && (
-              <>
-                <div className="filter-row">
-                  {(["all", "updated", "failed"] as HistoryFilter[]).map((id) => (
-                    <button key={id} className={`chip ${filter === id ? "active" : ""}`} onClick={() => setFilter(id)}>
-                      {id === "all" ? t("filterAll") : id === "updated" ? t("filterUpdated") : t("filterFailed")}
-                    </button>
-                  ))}
-                </div>
-                <div className="stack">
-                  {history.length === 0 && <p className="empty">{t("historyEmpty")}</p>}
-                  {history.map((item) => (
-                    <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
-                      <AppMark id={item.packageId} name={item.name} />
-                      <div className="row-copy">
-                        <div className="app-name">{item.name}</div>
-                        <div className="app-ver">
-                          {t("versionArrow", { from: item.fromVersion, to: item.toVersion })}
-                        </div>
-                      </div>
-                      <span className={`pill ${item.result === "updated" ? "ok" : item.result === "failed" ? "err" : ""}`}>
-                        {item.result === "updated" ? t("resultUpdated") : item.result === "failed" ? t("resultFailed") : item.result}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {view === "policy" && state && (
-              <div className="policy-compact">
-                <p className="policy-lead">{t("settingsLead")}</p>
-                <PolicyRows config={config} state={state} />
-                <p className="empty">{t("neverKill")}</p>
-              </div>
-            )}
-          </div>
+          <footer className="flyout-footer">
+            <button className="footer-link" onClick={() => setHistoryOpen((open) => !open)}>
+              {footerLabel}
+            </button>
+            <button className="footer-link" onClick={() => setPolicyOpen((open) => !open)}>
+              {t("policy")}
+            </button>
+          </footer>
         </>
       )}
     </section>
@@ -357,7 +337,7 @@ export default function App() {
 
       <div className="demo-bar" role="toolbar" aria-label={t("demoBar")}>
         <span className="label">{t("demoBar")}</span>
-        <button className="chip" onClick={() => { engineRef.current?.runUpdate(); setView("updates"); setLogItem(null); setFlyoutOpen(true); }}>{t("demoRun")}</button>
+        <button className="chip" onClick={() => { engineRef.current?.runUpdate(); setHistoryOpen(false); setLogItem(null); setFlyoutOpen(true); }}>{t("demoRun")}</button>
         <button className="chip" onClick={() => applyScenario("waiting")}>{t("demoWaiting")}</button>
         <button className="chip" onClick={() => applyScenario("error")}>{t("demoError")}</button>
         <button className="chip" onClick={() => applyScenario("history-log")}>{t("demoHistory")}</button>
@@ -384,52 +364,24 @@ export default function App() {
   );
 }
 
-function AppMark({ id, name }: { id: string; name: string }) {
-  return (
-    <div className="app-mark" style={{ background: APP_COLORS[id] ?? "#5c5c5c" }}>
-      {initials(name)}
-    </div>
-  );
-}
-
-function phaseLabel(item: QueueItem): string {
-  const map: Record<string, MessageKey> = {
-    queued: "phaseQueued",
-    downloading: "phaseDownloading",
-    installing: "phaseInstalling",
-    completed: "phaseCompleted",
-    failed: "phaseFailed",
-    waiting_for_close: "phaseWaiting",
-  };
-  return t(map[item.status] ?? "phaseQueued");
-}
-
-function QueueRow({ item, onLog }: { item: QueueItem; onLog: () => void }) {
+function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
   const speed = formatBytesPerSecond(item.bytesPerSecond);
+  const meta = speed ? t("speed", { speed }) : t("percent", { n: Math.round(item.progress) });
   return (
-    <div className="queue-row">
-      <AppMark id={item.packageId} name={item.name} />
-      <div className="row-copy">
-        <div className="row-top">
-          <span className="app-name">{item.name}</span>
-          <span className="pill info">{phaseLabel(item)}</span>
-        </div>
-        <div className="app-ver">
-          {t("versionArrow", { from: item.currentVersion, to: item.availableVersion })}
-          {speed ? ` · ${t("speed", { speed })}` : ""}
-        </div>
-        <div className="progress" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
-          <span style={{ width: `${Math.max(item.progress, item.status === "queued" ? 0 : 4)}%` }} />
-        </div>
+    <button className="queue-row" onClick={onOpen}>
+      <div className="row-line">
+        <span className="app-name">{shortName(item.name)}</span>
+        <span className="muted">{compactVersion(item.availableVersion)}</span>
+        <span className="row-meta">{item.status === "failed" ? "Failed" : meta}</span>
       </div>
-      {item.logFile && (
-        <button className="text-btn" onClick={onLog}>{t("viewLog")}</button>
-      )}
-    </div>
+      <div className="progress" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
+        <span style={{ width: `${item.status === "queued" ? 0 : Math.max(item.progress, 2)}%` }} />
+      </div>
+    </button>
   );
 }
 
-function WaitingCard({
+function WaitingRow({
   item,
   onDefer,
   onWhenClosed,
@@ -439,42 +391,18 @@ function WaitingCard({
   onWhenClosed: () => void;
 }) {
   return (
-    <div className="wait-card">
-      <img src="/tela/emblem-warning.svg" alt="" width={22} height={22} />
-      <div className="row-copy">
-        <div className="app-name">{item.name}</div>
-        <div className="app-ver">
-          {t("waitingBody", { from: item.currentVersion, to: item.availableVersion })}
-        </div>
-        {item.deferUntil && <div className="app-ver">{t("deferredUntil", { time: formatClock(item.deferUntil) })}</div>}
-        <div className="wait-actions">
-          <button className="btn primary" onClick={onWhenClosed}>{t("updateWhenClosed")}</button>
-          <button className="btn" onClick={onDefer}>{t("deferHour")}</button>
-        </div>
+    <div className="wait-row">
+      <div className="row-line">
+        <img src="/tela/emblem-warning.svg" alt="" width={14} height={14} />
+        <span className="app-name">{t("chromeOpen", { name: shortName(item.name) })}</span>
+        <span className="muted">{compactVersion(item.availableVersion)}</span>
+      </div>
+      {item.deferUntil && <div className="muted defer-note">{t("deferredUntil", { time: formatClock(item.deferUntil) })}</div>}
+      <div className="wait-actions">
+        <button className="text-btn" onClick={onWhenClosed}>{t("updateWhenClosed")}</button>
+        <span className="dot">·</span>
+        <button className="text-btn" onClick={onDefer}>{t("deferHour")}</button>
       </div>
     </div>
-  );
-}
-
-function PolicyRows({ config, state }: { config: AppConfig; state: UpdateState }) {
-  const list = config.policy.mode === "allowlist" ? config.policy.allowlist : config.policy.blocklist;
-  const rows: Array<[string, string]> = [
-    [t("schedule"), t("everyHours", { n: config.schedule.intervalHours })],
-    [t("policyMode"), config.policy.mode === "allowlist" ? t("modeAllowlist") : t("modeBlocklist")],
-    [config.policy.mode === "allowlist" ? t("allowlist") : t("blocklist"), list.length ? list.join(", ") : t("none")],
-    [t("autoUpdate"), config.policy.autoUpdate ? t("on") : t("off")],
-    [t("deferral"), t("deferralValue", { n: config.policy.deferralMinutes, m: config.policy.maxDeferralCount })],
-    [t("lastSync"), formatClock(state.lastCheckAt)],
-    [t("managedBy"), config.managedBy ?? t("managed")],
-  ];
-  return (
-    <dl className="policy-list">
-      {rows.map(([label, value]) => (
-        <div key={label} className="policy-row">
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

@@ -12,7 +12,7 @@ The UI is English-only.
 | --- | --- | --- |
 | Worker | `worker/` | PowerShell 5.1/7. Finds `winget.exe` in SYSTEM context, applies allowlist/blocklist, upgrades silently, defers apps that are open. |
 | State | `C:\ProgramData\UpdateDock\` | `state.json` and logs are SYSTEM-writable and Users read-only. User actions go to `signals\user-actions.json`. |
-| Flyout | `app/` | Tauri v2 + React tray flyout (~392×560). Tray icon follows `state.json`. The same frontend runs as a Vite web app with a mock Winget engine and a Windows 11 taskbar preview. |
+| Flyout | `app/` | Tauri v2 + React tray popover (~316px wide, auto-height). Tray icon follows `state.json`. The same frontend runs as a Vite web app with a mock Winget engine and a Windows 11 taskbar preview. |
 | Intune | `intune/` | Install, uninstall, detection, and packaging scripts. |
 
 The worker never terminates a running process. If Chrome, Firefox, or another mapped app is open, the package is marked `waiting_for_close`. The user can defer for one hour or update when the app closes.
@@ -45,7 +45,7 @@ Demo pills: **Run update**, **App open**, **Error with log**, **History log**, *
 Query parameters for screenshots and deep links:
 
 - `?scenario=updating&theme=dark&freeze=1`
-- `?scenario=history-log&theme=light&view=history&log=VideoLAN.VLC`
+- `?scenario=history-log&theme=dark&log=VideoLAN.VLC`
 - `?scenario=uptodate&theme=light`
 
 ## Windows desktop

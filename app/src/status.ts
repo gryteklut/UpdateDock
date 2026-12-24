@@ -1,4 +1,5 @@
-import type { OverallStatus, QueueItem, UpdateState, WaitingItem } from "./types";
+import type { OverallStatus, QueueItem, UpdateState } from "./types";
+import { t } from "./i18n";
 
 export function deriveOverallStatus(state: Pick<UpdateState, "overallStatus" | "queue" | "waiting">): OverallStatus {
   if (state.overallStatus === "checking") return "checking";
@@ -51,8 +52,7 @@ export function formatBytesPerSecond(bps: number | null): string | null {
 
 export function formatClock(iso: string | null): string {
   if (!iso) return "—";
-  const d = new Date(iso);
-  return d.toLocaleString("en-GB", {
+  return new Date(iso).toLocaleString("en-GB", {
     day: "2-digit",
     month: "short",
     hour: "2-digit",
@@ -60,10 +60,36 @@ export function formatClock(iso: string | null): string {
   });
 }
 
-export function waitingHeadline(
-  waiting: WaitingItem[],
-  translate: (k: "waitingOne" | "waitingN", v?: Record<string, string | number>) => string,
-): string {
-  if (waiting.length === 1) return translate("waitingOne");
-  return translate("waitingN", { n: waiting.length });
+export function statusPhrase(state: UpdateState | null): string {
+  if (!state) return t("checking");
+  const status = state.overallStatus;
+  if (status === "checking") return t("checking");
+  if (status === "updating") {
+    const n = activeQueueCount(state.queue);
+    return n === 1 ? t("updatingOne") : t("updatingN", { n: Math.max(n, 1) });
+  }
+  if (status === "waiting") {
+    return state.waiting.length === 1 ? t("waitingOne") : t("waitingN", { n: state.waiting.length });
+  }
+  if (status === "error") {
+    const n = Math.max(state.queue.filter((q) => q.status === "failed").length, 1);
+    return n === 1 ? t("failedOne") : t("failedN", { n });
+  }
+  return t("upToDate");
+}
+
+export function updatedTodayCount(state: UpdateState | null): number {
+  if (!state) return 0;
+  const today = new Date().toISOString().slice(0, 10);
+  return state.history.filter((h) => h.result === "updated" && h.finishedAt.slice(0, 10) === today).length;
+}
+
+export function shortName(name: string): string {
+  return name.replace(/^Google /, "").replace(/^Mozilla /, "").replace(/^Microsoft /, "");
+}
+
+export function compactVersion(version: string): string {
+  const parts = version.split(".");
+  if (parts.length >= 4) return parts.slice(0, 2).join(".");
+  return version;
 }

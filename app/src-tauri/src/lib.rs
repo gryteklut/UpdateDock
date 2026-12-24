@@ -281,6 +281,15 @@ fn hide_flyout(app: AppHandle) {
     hide_flyout_window(&app);
 }
 
+#[tauri::command]
+fn resize_flyout(app: AppHandle, height: u32) {
+    if let Some(window) = app.get_webview_window("main") {
+        let clamped = height.clamp(108, 440);
+        let _ = window.set_size(tauri::LogicalSize::new(316.0, clamped as f64));
+        position_flyout(&window);
+    }
+}
+
 fn start_watcher(app: AppHandle) -> Result<RecommendedWatcher, String> {
     let root = data_root();
     let _ = fs::create_dir_all(&root);
@@ -323,7 +332,8 @@ pub fn run() {
             get_config,
             get_log,
             write_user_action,
-            hide_flyout
+            hide_flyout,
+            resize_flyout
         ])
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Open UpdateDock", true, None::<&str>)?;

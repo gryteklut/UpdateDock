@@ -41,6 +41,12 @@ export async function hideNativeFlyout(): Promise<void> {
   await invoke("hide_flyout");
 }
 
+export async function resizeNativeFlyout(height: number): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("resize_flyout", { height });
+}
+
 export async function listenNativeState(onState: (state: UpdateState) => void): Promise<() => void> {
   if (!isTauriRuntime()) return () => undefined;
   const { listen } = await import("@tauri-apps/api/event");

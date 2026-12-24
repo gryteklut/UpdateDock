@@ -8,8 +8,6 @@ export type QueueStatus =
   | "waiting_for_close";
 export type HistoryResult = "updated" | "failed" | "skipped" | "deferred";
 export type ThemeMode = "system" | "dark" | "light";
-export type ViewId = "updates" | "history" | "policy";
-export type HistoryFilter = "all" | "updated" | "failed";
 export type ScenarioId = "updating" | "waiting" | "error" | "uptodate" | "history-log";
 
 export interface Branding {

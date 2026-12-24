@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copy, t } from "./i18n";
 import { scenarioState, MockWingetEngine } from "./mock/engine";
-import { deriveOverallStatus, formatBytesPerSecond, trayIconFor } from "./status";
+import { compactVersion, deriveOverallStatus, formatBytesPerSecond, statusPhrase, trayIconFor } from "./status";
 
 describe("i18n", () => {
   it("uses English copy for the up-to-date hero", () => {
@@ -22,11 +22,18 @@ describe("status", () => {
   it("derives updating from an active queue", () => {
     const state = scenarioState("updating");
     expect(deriveOverallStatus(state)).toBe("updating");
+    expect(statusPhrase(state)).toBe("Updating 2 apps");
     expect(state.waiting[0]?.packageId).toBe("Google.Chrome");
   });
 
   it("formats download speed", () => {
     expect(formatBytesPerSecond(4_823_449)).toBe("4.8 MB");
+  });
+
+  it("shortens long target versions", () => {
+    expect(compactVersion("132.0.6834.84")).toBe("132.0");
+    expect(compactVersion("134.0")).toBe("134.0");
+    expect(compactVersion("1.96.4")).toBe("1.96.4");
   });
 });
 
