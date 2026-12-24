@@ -2,7 +2,7 @@ export const SAMPLE_LOGS: Record<string, string> = {
   "Mozilla.Firefox": `Found Mozilla Firefox [Mozilla.Firefox] Version 134.0
 This application is licensed to you by its owner.
 Microsoft is not responsible for, nor does it grant any licenses to, third-party packages.
-Downloading https://download.mozilla.org/?product=firefox-134.0-ssl&os=win64&lang=nb-NO
+Downloading https://download.mozilla.org/?product=firefox-134.0-ssl&os=win64&lang=en-US
 Successfully verified installer hash
 Starting package install...
 Successfully installed

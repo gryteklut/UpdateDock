@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { listenNativeState, loadNativeConfig, loadNativeLog, loadNativeState, sendNativeAction } from "./bridge";
+import {
+  hideNativeFlyout,
+  listenNativeState,
+  loadNativeConfig,
+  loadNativeLog,
+  loadNativeState,
+  sendNativeAction,
+} from "./bridge";
 import { defaultConfig } from "./config";
 import { t, type MessageKey } from "./i18n";
 import { logFor } from "./logs";
@@ -16,7 +23,6 @@ import type {
   AppConfig,
   HistoryFilter,
   HistoryItem,
-  Language,
   QueueItem,
   ScenarioId,
   ThemeMode,
@@ -39,18 +45,33 @@ function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
-function readQuery(): { scenario: ScenarioId | null; theme: ThemeMode | null; view: ViewId | null; lang: Language | null; log: string | null; freeze: boolean } {
+function readQuery(): {
+  scenario: ScenarioId | null;
+  theme: ThemeMode | null;
+  view: ViewId | null;
+  log: string | null;
+  freeze: boolean;
+  flyout: boolean | null;
+} {
   const q = new URLSearchParams(window.location.search);
-  const scenario = q.get("scenario") as ScenarioId | null;
-  const theme = q.get("theme") as ThemeMode | null;
-  const view = q.get("view") as ViewId | null;
-  const lang = q.get("lang") as Language | null;
-  return { scenario, theme, view, lang, log: q.get("log"), freeze: q.get("freeze") === "1" };
+  const flyoutRaw = q.get("flyout");
+  return {
+    scenario: q.get("scenario") as ScenarioId | null,
+    theme: q.get("theme") as ThemeMode | null,
+    view: q.get("view") as ViewId | null,
+    log: q.get("log"),
+    freeze: q.get("freeze") === "1",
+    flyout: flyoutRaw == null ? null : flyoutRaw !== "0",
+  };
 }
 
 function resolveTheme(mode: ThemeMode): "dark" | "light" {
   if (mode === "dark" || mode === "light") return mode;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function taskbarClock(): string {
+  return new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
 export default function App() {
@@ -60,26 +81,47 @@ export default function App() {
 
   const [config, setConfig] = useState<AppConfig>(defaultConfig);
   const [state, setState] = useState<UpdateState | null>(null);
-  const [view, setView] = useState<ViewId>(query.view ?? (query.scenario === "history-log" ? "history" : query.scenario === "uptodate" ? "updates" : "updates"));
-  const [lang, setLang] = useState<Language>(query.lang ?? "nb");
+  const [view, setView] = useState<ViewId>(
+    query.view ?? (query.scenario === "history-log" ? "history" : "updates"),
+  );
   const [themeMode, setThemeMode] = useState<ThemeMode>(query.theme ?? "dark");
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [logItem, setLogItem] = useState<HistoryItem | QueueItem | null>(null);
   const [logText, setLogText] = useState("");
   const [copied, setCopied] = useState(false);
-
-  const tr = (key: MessageKey, vars?: Record<string, string | number>) => t(lang, key, vars);
+  const [flyoutOpen, setFlyoutOpen] = useState(query.flyout ?? true);
+  const [clock, setClock] = useState(taskbarClock);
 
   useEffect(() => {
     document.documentElement.style.setProperty("--accent", config.branding.accentColor);
-    document.documentElement.lang = lang === "nb" ? "nb" : "en";
+    document.documentElement.lang = "en";
     document.title = config.branding.appName;
-  }, [config, lang]);
+    document.documentElement.classList.toggle("native-flyout", native);
+  }, [config, native]);
 
   useEffect(() => {
     const applied = resolveTheme(themeMode);
     document.documentElement.classList.toggle("dark", applied === "dark");
   }, [themeMode]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(taskbarClock()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (logItem) {
+        setLogItem(null);
+        return;
+      }
+      if (native) void hideNativeFlyout();
+      else setFlyoutOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [logItem, native]);
 
   useEffect(() => {
     let unsub = () => undefined as void;
@@ -117,23 +159,23 @@ export default function App() {
   }, [native, query.freeze, query.log, query.scenario]);
 
   const status = state?.overallStatus ?? "checking";
-  const heroTitle = (() => {
-    if (!state) return tr("checking");
-    if (status === "checking") return tr("checking");
+  const summary = (() => {
+    if (!state) return t("checking");
+    if (status === "checking") return t("checking");
     if (status === "updating") {
       const n = activeQueueCount(state.queue);
-      return n === 1 ? tr("updatingOne") : tr("updatingN", { n: Math.max(n, 1) });
+      return n === 1 ? t("updatingOne") : t("updatingN", { n: Math.max(n, 1) });
     }
-    if (status === "waiting") return waitingHeadline(state.waiting, (k, v) => tr(k, v));
-    if (status === "error") return tr("errorTitle");
-    return tr("upToDate");
+    if (status === "waiting") return waitingHeadline(state.waiting, (k, v) => t(k, v));
+    if (status === "error") return t("errorTitle");
+    return t("upToDate");
   })();
 
-  const heroSub = (() => {
-    if (status === "up_to_date") return tr("upToDateSub");
-    if (status === "error") return tr("errorSub");
-    if (status === "waiting") return tr("waitingTitle");
-    return `${tr("lastCheck")}: ${formatClock(state?.lastCheckAt ?? null, lang)}`;
+  const summarySub = (() => {
+    if (status === "up_to_date") return t("upToDateSub");
+    if (status === "error") return t("errorSub");
+    if (status === "waiting") return t("waitingTitle");
+    return `${t("lastCheck")}: ${formatClock(state?.lastCheckAt ?? null)}`;
   })();
 
   async function openLog(item: HistoryItem | QueueItem) {
@@ -143,13 +185,14 @@ export default function App() {
     else setLogText(engineRef.current?.getLog(item.packageId) ?? logFor(item.packageId));
   }
 
-  async function act(type: "defer" | "update_when_closed" | "check_now", packageId?: string) {
+  async function act(type: "defer" | "update_when_closed" | "check_now" | "pause", packageId?: string) {
     if (native) await sendNativeAction({ type, packageId });
     else engineRef.current?.dispatch({ type, packageId });
   }
 
   function applyScenario(id: ScenarioId) {
     engineRef.current?.applyScenario(id);
+    setFlyoutOpen(true);
     if (id === "history-log") {
       setView("history");
       const item = engineRef.current?.state.history.find((h) => h.result === "failed");
@@ -157,8 +200,6 @@ export default function App() {
     } else if (id === "uptodate") {
       setView("updates");
       setLogItem(null);
-    } else if (id === "error") {
-      setView("updates");
     } else {
       setView("updates");
       setLogItem(null);
@@ -166,225 +207,179 @@ export default function App() {
   }
 
   const history = (state?.history ?? []).filter((h) => (filter === "all" ? true : h.result === filter));
+  const appliedTheme = resolveTheme(themeMode);
 
-  return (
-    <div className={`app-shell ${logItem ? "drawer-open" : ""}`}>
-      <header className="titlebar">
-        <div className="titlebar-brand">
-          <img src={trayIconFor(status)} alt="" width={20} height={20} />
-          <span>{config.branding.appName}</span>
-          <span className="org-badge">{config.branding.orgBadge}</span>
-          <span style={{ color: "var(--muted)", fontWeight: 500 }}>{config.branding.orgName}</span>
-        </div>
-        <div className="titlebar-actions">
-          <button className={`chip-btn ${lang === "nb" ? "active" : ""}`} onClick={() => setLang("nb")}>NO</button>
-          <button className={`chip-btn ${lang === "en" ? "active" : ""}`} onClick={() => setLang("en")}>EN</button>
-          <button
-            className="chip-btn"
-            onClick={() => setThemeMode(resolveTheme(themeMode) === "dark" ? "light" : "dark")}
-            aria-label={tr("theme")}
-          >
-            {resolveTheme(themeMode) === "dark" ? (lang === "nb" ? "Lys" : "Light") : lang === "nb" ? "Mørk" : "Dark"}
-          </button>
-          {!native && (
-            <div className="win-controls" aria-hidden>
-              <span>—</span>
-              <span>□</span>
-              <span>×</span>
+  const flyout = (
+    <section className="flyout" role="dialog" aria-label={config.branding.appName}>
+      {logItem ? (
+        <div className="log-pane">
+          <header className="flyout-header">
+            <button className="icon-btn" onClick={() => setLogItem(null)} aria-label={t("back")} title={t("back")}>
+              ‹
+            </button>
+            <div className="header-copy">
+              <strong>{t("logTitle")}</strong>
+              <span>
+                {logItem.name} · {t("exitCode")} {"exitCode" in logItem ? logItem.exitCode : 0}
+              </span>
             </div>
-          )}
+            <button
+              className="text-btn"
+              onClick={async () => {
+                await navigator.clipboard.writeText(logText);
+                setCopied(true);
+              }}
+            >
+              {copied ? t("copied") : t("copyLog")}
+            </button>
+          </header>
+          <pre className="log-body">{logText}</pre>
         </div>
-      </header>
-
-      <div className="workspace">
-        <nav className="sidebar">
-          <button className={`nav-btn ${view === "updates" ? "active" : ""}`} onClick={() => setView("updates")}>
-            <img src={trayIconFor(status)} alt="" />
-            {tr("navUpdates")}
-          </button>
-          <button className={`nav-btn ${view === "history" ? "active" : ""}`} onClick={() => setView("history")}>
-            <img src="/tela/emblem-downloads.svg" alt="" />
-            {tr("navHistory")}
-          </button>
-          <button className={`nav-btn ${view === "settings" ? "active" : ""}`} onClick={() => setView("settings")}>
-            <img src="/tela/emblem-warning.svg" alt="" />
-            {tr("navSettings")}
-          </button>
-          <div className="sidebar-foot">
-            <div>{tr("managed")}</div>
-            <div>{state?.machine ?? "—"}</div>
-          </div>
-        </nav>
-
-        <main className="main">
-          {view === "updates" && state && (
-            <>
-              <section className="hero">
-                <img className="hero-icon" src={heroIconFor(status)} alt="" />
-                <div>
-                  <h1>{heroTitle}</h1>
-                  <p>{heroSub}</p>
-                </div>
-                <div className="hero-meta">
-                  <div>{tr("lastSync")}</div>
-                  <div>{formatClock(state.lastSuccessAt, lang)}</div>
-                  <button className="btn" style={{ marginTop: 8 }} onClick={() => void act("check_now")}>
-                    {tr("checkNow")}
-                  </button>
-                </div>
-              </section>
-
-              {state.queue.length > 0 && (
-                <section className="section">
-                  <h2>{tr("queueTitle")}</h2>
-                  <div className="card">
-                    {state.queue.map((item) => (
-                      <QueueRow key={item.packageId} item={item} lang={lang} onLog={() => void openLog(item)} />
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {state.waiting.length > 0 && (
-                <section className="section">
-                  <h2>{tr("waitingTitle")}</h2>
-                  <div className="card">
-                    {state.waiting.map((item) => (
-                      <WaitingCard
-                        key={item.packageId}
-                        item={item}
-                        lang={lang}
-                        tr={tr}
-                        onDefer={() => void act("defer", item.packageId)}
-                        onWhenClosed={() => void act("update_when_closed", item.packageId)}
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {status === "up_to_date" && (
-                <section className="section card policy-mini">
-                  <h2>{tr("policyOverview")}</h2>
-                  <PolicyGrid config={config} state={state} lang={lang} tr={tr} />
-                </section>
-              )}
-
-              {state.history.length > 0 && status !== "up_to_date" && (
-                <section className="section">
-                  <h2>{tr("historyTitle")}</h2>
-                  <div className="card">
-                    {state.history.slice(0, 3).map((item) => (
-                      <button
-                        key={item.id}
-                        className="history-row"
-                        onClick={() => void openLog(item)}
-                      >
-                        <AppMark id={item.packageId} name={item.name} />
-                        <div>
-                          <div className="app-name">{item.name}</div>
-                          <div className="app-ver">
-                            {tr("versionArrow", { from: item.fromVersion, to: item.toVersion })} · {formatClock(item.finishedAt, lang)}
-                          </div>
-                        </div>
-                        <span className={`pill ${item.result === "updated" ? "ok" : item.result === "failed" ? "err" : ""}`}>
-                          {item.result === "updated" ? tr("resultUpdated") : item.result === "failed" ? tr("resultFailed") : item.result}
-                        </span>
-                        <span className="btn">{tr("viewLog")}</span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-            </>
-          )}
-
-          {view === "history" && state && (
-            <section>
-              <h1 style={{ marginTop: 0, fontSize: 24 }}>{tr("historyTitle")}</h1>
-              <div className="tabs">
-                {(["all", "updated", "failed"] as HistoryFilter[]).map((id) => (
-                  <button key={id} className={`tab ${filter === id ? "active" : ""}`} onClick={() => setFilter(id)}>
-                    {id === "all" ? tr("filterAll") : id === "updated" ? tr("filterUpdated") : tr("filterFailed")}
-                  </button>
-                ))}
-              </div>
-              <div className="card">
-                {history.length === 0 && <div className="history-row">{tr("historyEmpty")}</div>}
-                {history.map((item) => (
-                  <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
-                    <AppMark id={item.packageId} name={item.name} />
-                    <div>
-                      <div className="app-name">{item.name}</div>
-                      <div className="app-ver">
-                        {tr("versionArrow", { from: item.fromVersion, to: item.toVersion })} · {formatClock(item.finishedAt, lang)}
-                      </div>
-                    </div>
-                    <span className={`pill ${item.result === "updated" ? "ok" : item.result === "failed" ? "err" : ""}`}>
-                      {item.result === "updated" ? tr("resultUpdated") : item.result === "failed" ? tr("resultFailed") : item.result}
-                    </span>
-                    <span className="btn">{tr("viewLog")}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {view === "settings" && state && (
-            <section>
-              <h1 style={{ marginTop: 0, fontSize: 24 }}>{tr("settingsTitle")}</h1>
-              <div className="banner">
-                <img src="/tela/emblem-warning.svg" alt="" width={22} height={22} />
-                <div>
-                  <strong>{tr("readOnly")}</strong>
-                  <div style={{ color: "var(--muted)" }}>{tr("settingsLead")}</div>
-                </div>
-              </div>
-              <PolicyGrid config={config} state={state} lang={lang} tr={tr} />
-              <p style={{ color: "var(--muted)" }}>{tr("neverKill")}</p>
-            </section>
-          )}
-        </main>
-      </div>
-
-      {!native && (
-        <div className="demo-bar" role="toolbar" aria-label={tr("demoBar")}>
-          <span className="label">{tr("demoBar")}</span>
-          <button className="btn primary" onClick={() => { engineRef.current?.runUpdate(); setView("updates"); setLogItem(null); }}>{tr("demoRun")}</button>
-          <button className="btn" onClick={() => applyScenario("waiting")}>{tr("demoWaiting")}</button>
-          <button className="btn" onClick={() => applyScenario("error")}>{tr("demoError")}</button>
-          <button className="btn" onClick={() => applyScenario("uptodate")}>{tr("demoClean")}</button>
-        </div>
-      )}
-
-      {logItem && (
+      ) : (
         <>
-          <div className="drawer-backdrop" onClick={() => setLogItem(null)} />
-          <aside className="drawer" role="dialog" aria-label={tr("logTitle")}>
-            <header>
-              <div>
-                <strong>{tr("logTitle")}</strong>
-                <div style={{ color: "var(--muted)", fontSize: 12 }}>
-                  {logItem.name} · {tr("exitCode")} {"exitCode" in logItem ? logItem.exitCode : 0}
+          <header className="flyout-header">
+            <img src={heroIconFor(status)} alt="" width={28} height={28} />
+            <div className="header-copy">
+              <strong>{config.branding.appName}</strong>
+              <span className="org-badge">{config.branding.orgBadge}</span>
+            </div>
+            <button
+              className="icon-btn"
+              onClick={() => setThemeMode(appliedTheme === "dark" ? "light" : "dark")}
+              aria-label={appliedTheme === "dark" ? t("themeLight") : t("themeDark")}
+              title={appliedTheme === "dark" ? t("themeLight") : t("themeDark")}
+            >
+              {appliedTheme === "dark" ? "☀" : "☾"}
+            </button>
+            <button className="icon-btn" onClick={() => void act("check_now")} aria-label={t("checkNow")} title={t("checkNow")}>
+              ↻
+            </button>
+          </header>
+
+          <div className="status-strip">
+            <div className="status-title">{summary}</div>
+            <div className="status-sub">{summarySub}</div>
+          </div>
+
+          <div className="seg-tabs" role="tablist">
+            {(["updates", "history", "policy"] as ViewId[]).map((id) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={view === id}
+                className={`seg-tab ${view === id ? "active" : ""}`}
+                onClick={() => setView(id)}
+              >
+                {id === "updates" ? t("tabUpdates") : id === "history" ? t("tabHistory") : t("tabPolicy")}
+              </button>
+            ))}
+          </div>
+
+          <div className="flyout-body">
+            {view === "updates" && state && (
+              <>
+                {state.queue.length > 0 && (
+                  <div className="stack">
+                    {state.queue.map((item) => (
+                      <QueueRow key={item.packageId} item={item} onLog={() => void openLog(item)} />
+                    ))}
+                  </div>
+                )}
+                {state.waiting.map((item) => (
+                  <WaitingCard
+                    key={item.packageId}
+                    item={item}
+                    onDefer={() => void act("defer", item.packageId)}
+                    onWhenClosed={() => void act("update_when_closed", item.packageId)}
+                  />
+                ))}
+                {status === "up_to_date" && (
+                  <div className="policy-compact">
+                    <PolicyRows config={config} state={state} />
+                  </div>
+                )}
+                {state.queue.length === 0 && state.waiting.length === 0 && status !== "up_to_date" && (
+                  <p className="empty">{t("queueEmpty")}</p>
+                )}
+              </>
+            )}
+
+            {view === "history" && state && (
+              <>
+                <div className="filter-row">
+                  {(["all", "updated", "failed"] as HistoryFilter[]).map((id) => (
+                    <button key={id} className={`chip ${filter === id ? "active" : ""}`} onClick={() => setFilter(id)}>
+                      {id === "all" ? t("filterAll") : id === "updated" ? t("filterUpdated") : t("filterFailed")}
+                    </button>
+                  ))}
                 </div>
+                <div className="stack">
+                  {history.length === 0 && <p className="empty">{t("historyEmpty")}</p>}
+                  {history.map((item) => (
+                    <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
+                      <AppMark id={item.packageId} name={item.name} />
+                      <div className="row-copy">
+                        <div className="app-name">{item.name}</div>
+                        <div className="app-ver">
+                          {t("versionArrow", { from: item.fromVersion, to: item.toVersion })}
+                        </div>
+                      </div>
+                      <span className={`pill ${item.result === "updated" ? "ok" : item.result === "failed" ? "err" : ""}`}>
+                        {item.result === "updated" ? t("resultUpdated") : item.result === "failed" ? t("resultFailed") : item.result}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {view === "policy" && state && (
+              <div className="policy-compact">
+                <p className="policy-lead">{t("settingsLead")}</p>
+                <PolicyRows config={config} state={state} />
+                <p className="empty">{t("neverKill")}</p>
               </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button
-                  className="btn"
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(logText);
-                    setCopied(true);
-                  }}
-                >
-                  {copied ? tr("copied") : tr("copyLog")}
-                </button>
-                <button className="btn" onClick={() => setLogItem(null)}>{tr("close")}</button>
-              </div>
-            </header>
-            <pre>{logText}</pre>
-          </aside>
+            )}
+          </div>
         </>
       )}
+    </section>
+  );
+
+  if (native) {
+    return <div className="native-shell">{flyout}</div>;
+  }
+
+  return (
+    <div className="preview-desktop">
+      <div className="preview-wallpaper" />
+      {flyoutOpen && flyout}
+
+      <div className="demo-bar" role="toolbar" aria-label={t("demoBar")}>
+        <span className="label">{t("demoBar")}</span>
+        <button className="chip" onClick={() => { engineRef.current?.runUpdate(); setView("updates"); setLogItem(null); setFlyoutOpen(true); }}>{t("demoRun")}</button>
+        <button className="chip" onClick={() => applyScenario("waiting")}>{t("demoWaiting")}</button>
+        <button className="chip" onClick={() => applyScenario("error")}>{t("demoError")}</button>
+        <button className="chip" onClick={() => applyScenario("history-log")}>{t("demoHistory")}</button>
+        <button className="chip" onClick={() => applyScenario("uptodate")}>{t("demoClean")}</button>
+      </div>
+
+      <footer className="taskbar">
+        <div className="taskbar-start" aria-hidden>
+          <span className="start-orb" />
+        </div>
+        <div className="taskbar-tray">
+          <span className="taskbar-clock">{clock}</span>
+          <button
+            className={`tray-btn ${flyoutOpen ? "open" : ""}`}
+            onClick={() => setFlyoutOpen((open) => !open)}
+            aria-label={config.branding.appName}
+            title={config.branding.appName}
+          >
+            <img src={trayIconFor(status)} alt="" width={18} height={18} />
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }
@@ -397,7 +392,7 @@ function AppMark({ id, name }: { id: string; name: string }) {
   );
 }
 
-function phaseLabel(item: QueueItem, lang: Language): string {
+function phaseLabel(item: QueueItem): string {
   const map: Record<string, MessageKey> = {
     queued: "phaseQueued",
     downloading: "phaseDownloading",
@@ -406,114 +401,80 @@ function phaseLabel(item: QueueItem, lang: Language): string {
     failed: "phaseFailed",
     waiting_for_close: "phaseWaiting",
   };
-  return t(lang, map[item.status] ?? "phaseQueued");
+  return t(map[item.status] ?? "phaseQueued");
 }
 
-function QueueRow({ item, lang, onLog }: { item: QueueItem; lang: Language; onLog: () => void }) {
+function QueueRow({ item, onLog }: { item: QueueItem; onLog: () => void }) {
   const speed = formatBytesPerSecond(item.bytesPerSecond);
-  const pillClass = item.status === "failed" ? "err" : item.status === "completed" ? "ok" : "info";
   return (
     <div className="queue-row">
       <AppMark id={item.packageId} name={item.name} />
-      <div>
-        <div className="app-name">{item.name}</div>
+      <div className="row-copy">
+        <div className="row-top">
+          <span className="app-name">{item.name}</span>
+          <span className="pill info">{phaseLabel(item)}</span>
+        </div>
         <div className="app-ver">
-          {t(lang, "versionArrow", { from: item.currentVersion, to: item.availableVersion })}
-          {speed ? ` · ${t(lang, "speed", { speed })}` : ""}
+          {t("versionArrow", { from: item.currentVersion, to: item.availableVersion })}
+          {speed ? ` · ${t("speed", { speed })}` : ""}
         </div>
         <div className="progress" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
-          <span style={{ width: `${item.progress}%` }} />
+          <span style={{ width: `${Math.max(item.progress, item.status === "queued" ? 0 : 4)}%` }} />
         </div>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
-        <span className={`pill ${pillClass}`}>{phaseLabel(item, lang)}</span>
-        {item.logFile && (
-          <button className="btn" onClick={onLog}>{t(lang, "viewLog")}</button>
-        )}
-      </div>
+      {item.logFile && (
+        <button className="text-btn" onClick={onLog}>{t("viewLog")}</button>
+      )}
     </div>
   );
 }
 
 function WaitingCard({
   item,
-  lang,
-  tr,
   onDefer,
   onWhenClosed,
 }: {
   item: WaitingItem;
-  lang: Language;
-  tr: (key: MessageKey, vars?: Record<string, string | number>) => string;
   onDefer: () => void;
   onWhenClosed: () => void;
 }) {
   return (
     <div className="wait-card">
-      <img src="/tela/emblem-warning.svg" alt="" width={32} height={32} />
-      <div>
+      <img src="/tela/emblem-warning.svg" alt="" width={22} height={22} />
+      <div className="row-copy">
         <div className="app-name">{item.name}</div>
         <div className="app-ver">
-          {tr("waitingBody", { name: item.name, from: item.currentVersion, to: item.availableVersion })}
+          {t("waitingBody", { from: item.currentVersion, to: item.availableVersion })}
         </div>
-        {item.deferUntil && (
-          <div className="app-ver">{tr("deferredUntil", { time: formatClock(item.deferUntil, lang) })}</div>
-        )}
+        {item.deferUntil && <div className="app-ver">{t("deferredUntil", { time: formatClock(item.deferUntil) })}</div>}
         <div className="wait-actions">
-          <button className="btn primary" onClick={onWhenClosed}>{tr("updateWhenClosed")}</button>
-          <button className="btn" onClick={onDefer}>{tr("deferHour")}</button>
+          <button className="btn primary" onClick={onWhenClosed}>{t("updateWhenClosed")}</button>
+          <button className="btn" onClick={onDefer}>{t("deferHour")}</button>
         </div>
       </div>
     </div>
   );
 }
 
-function PolicyGrid({
-  config,
-  state,
-  lang,
-  tr,
-}: {
-  config: AppConfig;
-  state: UpdateState;
-  lang: Language;
-  tr: (key: MessageKey, vars?: Record<string, string | number>) => string;
-}) {
+function PolicyRows({ config, state }: { config: AppConfig; state: UpdateState }) {
   const list = config.policy.mode === "allowlist" ? config.policy.allowlist : config.policy.blocklist;
+  const rows: Array<[string, string]> = [
+    [t("schedule"), t("everyHours", { n: config.schedule.intervalHours })],
+    [t("policyMode"), config.policy.mode === "allowlist" ? t("modeAllowlist") : t("modeBlocklist")],
+    [config.policy.mode === "allowlist" ? t("allowlist") : t("blocklist"), list.length ? list.join(", ") : t("none")],
+    [t("autoUpdate"), config.policy.autoUpdate ? t("on") : t("off")],
+    [t("deferral"), t("deferralValue", { n: config.policy.deferralMinutes, m: config.policy.maxDeferralCount })],
+    [t("lastSync"), formatClock(state.lastCheckAt)],
+    [t("managedBy"), config.managedBy ?? t("managed")],
+  ];
   return (
-    <div className="settings-grid">
-      <div className="card setting">
-        <div className="label">{tr("schedule")}</div>
-        <div className="value">{tr("everyHours", { n: config.schedule.intervalHours })}</div>
-      </div>
-      <div className="card setting">
-        <div className="label">{tr("policyMode")}</div>
-        <div className="value">{config.policy.mode === "allowlist" ? tr("modeAllowlist") : tr("modeBlocklist")}</div>
-      </div>
-      <div className="card setting">
-        <div className="label">{config.policy.mode === "allowlist" ? tr("allowlist") : tr("blocklist")}</div>
-        <div className="value">{list.length ? list.join(", ") : tr("none")}</div>
-      </div>
-      <div className="card setting">
-        <div className="label">{tr("autoUpdate")}</div>
-        <div className="value">{config.policy.autoUpdate ? tr("on") : tr("off")}</div>
-      </div>
-      <div className="card setting">
-        <div className="label">{tr("deferral")}</div>
-        <div className="value">{tr("deferralValue", { n: config.policy.deferralMinutes, m: config.policy.maxDeferralCount })}</div>
-      </div>
-      <div className="card setting">
-        <div className="label">{tr("lastSync")}</div>
-        <div className="value">{formatClock(state.lastCheckAt, lang)}</div>
-      </div>
-      <div className="card setting">
-        <div className="label">{tr("managedBy")}</div>
-        <div className="value">{config.managedBy ?? tr("managed")}</div>
-      </div>
-      <div className="card setting">
-        <div className="label">{tr("winget")}</div>
-        <div className="value" style={{ fontSize: 12, fontWeight: 500, wordBreak: "break-all" }}>{state.wingetPath ?? "—"}</div>
-      </div>
-    </div>
+    <dl className="policy-list">
+      {rows.map(([label, value]) => (
+        <div key={label} className="policy-row">
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

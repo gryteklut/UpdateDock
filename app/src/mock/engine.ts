@@ -232,6 +232,10 @@ export class MockWingetEngine {
       this.runUpdate();
       return;
     }
+    if (action.type === "pause") {
+      this.stop();
+      return;
+    }
     if (!action.packageId) return;
     if (action.type === "defer") {
       this.state = withDerived({

@@ -49,10 +49,10 @@ export function formatBytesPerSecond(bps: number | null): string | null {
   return `${bps} B`;
 }
 
-export function formatClock(iso: string | null, lang: "nb" | "en"): string {
+export function formatClock(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return d.toLocaleString(lang === "nb" ? "nb-NO" : "en-GB", {
+  return d.toLocaleString("en-GB", {
     day: "2-digit",
     month: "short",
     hour: "2-digit",

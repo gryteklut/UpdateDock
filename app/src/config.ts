@@ -5,7 +5,7 @@ export const defaultConfig: AppConfig = {
   branding: {
     appName: "UpdateDock",
     orgName: "Contoso IT",
-    orgBadge: "Administrert",
+    orgBadge: "Managed",
     accentColor: "#0F6CBD",
   },
   schedule: {
@@ -22,6 +22,6 @@ export const defaultConfig: AppConfig = {
     maxDeferralCount: 3,
     killRunningApps: false,
   },
-  ui: { language: "nb", theme: "system" },
+  ui: { theme: "system" },
   managedBy: "Microsoft Intune",
 };

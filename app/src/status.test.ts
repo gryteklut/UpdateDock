@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dictionaries, t } from "./i18n";
+import { copy, t } from "./i18n";
 import { scenarioState, MockWingetEngine } from "./mock/engine";
 import { deriveOverallStatus, formatBytesPerSecond, trayIconFor } from "./status";
 
 describe("i18n", () => {
-  it("defaults Norwegian copy for the up-to-date hero", () => {
-    expect(t("nb", "upToDate")).toBe("Alt er oppdatert");
-    expect(t("en", "upToDate")).toBe("Everything is up to date");
-  });
-
-  it("keeps Norwegian and English dictionaries aligned", () => {
-    expect(Object.keys(dictionaries.nb).sort()).toEqual(Object.keys(dictionaries.en).sort());
+  it("uses English copy for the up-to-date hero", () => {
+    expect(t("upToDate")).toBe("All up to date");
+    expect(copy.updateWhenClosed).toBe("Update on close");
+    expect(copy.deferHour).toBe("Defer 1h");
   });
 });
 

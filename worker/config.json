@@ -3,7 +3,7 @@
   "branding": {
     "appName": "UpdateDock",
     "orgName": "Contoso IT",
-    "orgBadge": "Administrert",
+    "orgBadge": "Managed",
     "accentColor": "#0F6CBD"
   },
   "schedule": {
@@ -28,7 +28,7 @@
     "killRunningApps": false
   },
   "ui": {
-    "language": "nb",
+    "language": "en",
     "theme": "system"
   },
   "managedBy": "Microsoft Intune"

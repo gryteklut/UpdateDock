@@ -4,11 +4,12 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager,
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
 };
 
 const TRAY_ID: &str = "updatedock-tray";
@@ -23,6 +24,18 @@ struct UserAction {
 
 #[derive(Default)]
 struct WatchGuard(Mutex<Option<RecommendedWatcher>>);
+
+struct FlyoutGuard {
+    last_shown: Mutex<Option<Instant>>,
+}
+
+impl Default for FlyoutGuard {
+    fn default() -> Self {
+        Self {
+            last_shown: Mutex::new(None),
+        }
+    }
+}
 
 fn data_root() -> PathBuf {
     if let Ok(override_dir) = std::env::var("UPDATEDOCK_DATA") {
@@ -89,10 +102,10 @@ fn tray_icon_bytes(status: &str) -> &'static [u8] {
 
 fn tray_tooltip(status: &str) -> &'static str {
     match status {
-        "updating" | "checking" => "UpdateDock — oppdaterer",
-        "waiting" => "UpdateDock — venter på at du lukker et program",
-        "error" => "UpdateDock — oppdatering feilet",
-        _ => "UpdateDock — alt er oppdatert",
+        "updating" | "checking" => "UpdateDock — updating",
+        "waiting" => "UpdateDock — waiting for an app to close",
+        "error" => "UpdateDock — update failed",
+        _ => "UpdateDock — all up to date",
     }
 }
 
@@ -141,7 +154,7 @@ fn get_config() -> Result<Value, String> {
             "branding": {
                 "appName": "UpdateDock",
                 "orgName": "Contoso IT",
-                "orgBadge": "Administrert",
+                "orgBadge": "Managed",
                 "accentColor": "#0F6CBD"
             },
             "schedule": {
@@ -169,7 +182,7 @@ fn get_log(package_id: String) -> Result<String, String> {
     let id = safe_package_id(&package_id)?;
     let path = logs_dir().join(format!("{id}.log"));
     if !path.exists() {
-        return Ok(format!("Ingen logg funnet for {id}.\n"));
+        return Ok(format!("No log found for {id}.\n"));
     }
     fs::read_to_string(&path).map_err(|e| e.to_string())
 }
@@ -177,10 +190,10 @@ fn get_log(package_id: String) -> Result<String, String> {
 #[tauri::command]
 fn write_user_action(action: UserAction) -> Result<(), String> {
     match action.action_type.as_str() {
-        "defer" | "update_when_closed" | "check_now" => {}
+        "defer" | "update_when_closed" | "check_now" | "pause" => {}
         _ => return Err("unsupported action".into()),
     }
-    if action.action_type != "check_now" {
+    if action.action_type != "check_now" && action.action_type != "pause" {
         let id = action.package_id.as_deref().unwrap_or("");
         safe_package_id(id)?;
     }
@@ -206,6 +219,66 @@ fn write_user_action(action: UserAction) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+fn position_flyout(window: &WebviewWindow) {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else { return };
+    let scale = monitor.scale_factor();
+    let screen = monitor.size();
+    let origin = monitor.position();
+    let Ok(win) = window.outer_size() else { return };
+    let margin = (12.0 * scale).round() as i32;
+    let taskbar = (48.0 * scale).round() as i32;
+    let x = origin.x + screen.width as i32 - win.width as i32 - margin;
+    let y = origin.y + screen.height as i32 - win.height as i32 - taskbar - margin;
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+fn show_flyout(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        position_flyout(&window);
+        let _ = window.show();
+        let _ = window.set_focus();
+        if let Ok(mut stamp) = app.state::<FlyoutGuard>().last_shown.lock() {
+            *stamp = Some(Instant::now());
+        }
+    }
+}
+
+fn hide_flyout_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+}
+
+fn toggle_flyout(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.hide();
+        } else {
+            show_flyout(app);
+        }
+    }
+}
+
+fn recently_shown(app: &AppHandle) -> bool {
+    app.state::<FlyoutGuard>()
+        .last_shown
+        .lock()
+        .ok()
+        .and_then(|stamp| *stamp)
+        .map(|when| when.elapsed() < Duration::from_millis(280))
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+fn hide_flyout(app: AppHandle) {
+    hide_flyout_window(&app);
 }
 
 fn start_watcher(app: AppHandle) -> Result<RecommendedWatcher, String> {
@@ -244,16 +317,20 @@ fn start_watcher(app: AppHandle) -> Result<RecommendedWatcher, String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(WatchGuard::default())
+        .manage(FlyoutGuard::default())
         .invoke_handler(tauri::generate_handler![
             get_state,
             get_config,
             get_log,
-            write_user_action
+            write_user_action,
+            hide_flyout
         ])
         .setup(|app| {
-            let show = MenuItem::with_id(app, "show", "Åpne UpdateDock", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Avslutt", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit])?;
+            let open = MenuItem::with_id(app, "open", "Open UpdateDock", true, None::<&str>)?;
+            let check = MenuItem::with_id(app, "check", "Check for updates now", true, None::<&str>)?;
+            let pause = MenuItem::with_id(app, "pause", "Pause updates (1h)", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &check, &pause, &quit])?;
 
             let icon = Image::from_bytes(include_bytes!("../icons/tray-default.png"))
                 .unwrap_or_else(|_| app.default_window_icon().unwrap().clone());
@@ -264,12 +341,19 @@ pub fn run() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.unminimize();
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
+                    "open" => show_flyout(app),
+                    "check" => {
+                        let _ = write_user_action(UserAction {
+                            action_type: "check_now".into(),
+                            package_id: None,
+                        });
+                        show_flyout(app);
+                    }
+                    "pause" => {
+                        let _ = write_user_action(UserAction {
+                            action_type: "pause".into(),
+                            package_id: None,
+                        });
                     }
                     "quit" => app.exit(0),
                     _ => {}
@@ -281,15 +365,21 @@ pub fn run() {
                         ..
                     } = event
                     {
-                        let app = tray.app_handle();
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.unminimize();
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
+                        toggle_flyout(tray.app_handle());
                     }
                 })
                 .build(app)?;
+
+            if let Some(window) = app.get_webview_window("main") {
+                let handle = app.handle().clone();
+                window.on_window_event(move |event| {
+                    if let WindowEvent::Focused(false) = event {
+                        if !recently_shown(&handle) {
+                            hide_flyout_window(&handle);
+                        }
+                    }
+                });
+            }
 
             emit_state(app.handle());
 
@@ -323,7 +413,7 @@ mod tests {
 
     #[test]
     fn maps_status_to_tooltip() {
-        assert!(tray_tooltip("up_to_date").contains("oppdatert"));
-        assert!(tray_tooltip("waiting").contains("venter"));
+        assert!(tray_tooltip("up_to_date").contains("up to date"));
+        assert!(tray_tooltip("waiting").contains("waiting"));
     }
 }

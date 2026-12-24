@@ -172,7 +172,7 @@ function Get-UpdateDockDefaultConfig {
     return [pscustomobject]@{
         schemaVersion = 1
         branding = [pscustomobject]@{
-            appName = 'UpdateDock'; orgName = 'IT'; orgBadge = 'Administrert'; accentColor = '#0F6CBD'
+            appName = 'UpdateDock'; orgName = 'IT'; orgBadge = 'Managed'; accentColor = '#0F6CBD'
         }
         schedule = [pscustomobject]@{
             intervalHours = 4; runAtStartup = $true

@@ -8,8 +8,7 @@ export type QueueStatus =
   | "waiting_for_close";
 export type HistoryResult = "updated" | "failed" | "skipped" | "deferred";
 export type ThemeMode = "system" | "dark" | "light";
-export type Language = "nb" | "en";
-export type ViewId = "updates" | "history" | "settings";
+export type ViewId = "updates" | "history" | "policy";
 export type HistoryFilter = "all" | "updated" | "failed";
 export type ScenarioId = "updating" | "waiting" | "error" | "uptodate" | "history-log";
 
@@ -41,7 +40,7 @@ export interface AppConfig {
   branding: Branding;
   schedule: Schedule;
   policy: Policy;
-  ui?: { language?: Language; theme?: ThemeMode };
+  ui?: { theme?: ThemeMode };
   managedBy?: string;
 }
 
@@ -104,6 +103,6 @@ export interface UpdateState {
 }
 
 export interface UserAction {
-  type: "defer" | "update_when_closed" | "check_now";
+  type: "defer" | "update_when_closed" | "check_now" | "pause";
   packageId?: string;
 }

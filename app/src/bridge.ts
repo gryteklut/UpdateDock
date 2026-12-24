@@ -35,6 +35,12 @@ export async function sendNativeAction(action: UserAction): Promise<void> {
   await invoke("write_user_action", { action });
 }
 
+export async function hideNativeFlyout(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("hide_flyout");
+}
+
 export async function listenNativeState(onState: (state: UpdateState) => void): Promise<() => void> {
   if (!isTauriRuntime()) return () => undefined;
   const { listen } = await import("@tauri-apps/api/event");

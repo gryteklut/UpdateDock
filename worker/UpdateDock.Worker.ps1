@@ -64,7 +64,23 @@ foreach ($action in $signals) {
         'update_when_closed' {
             if ($action.packageId) { $whenClosed[[string]$action.packageId] = $true }
         }
+        'pause' {
+            $pausePath = Join-Path $paths.Root 'pause.json'
+            $until = [datetime]::UtcNow.AddHours(1).ToString('o')
+            Write-UpdateDockAtomicJson -Path $pausePath -Object ([pscustomobject]@{ until = $until })
+        }
     }
+}
+
+$paused = $false
+$pauseFile = Join-Path $paths.Root 'pause.json'
+if (Test-Path -LiteralPath $pauseFile) {
+    try {
+        $pauseDoc = Read-UpdateDockJson -Path $pauseFile
+        if ($pauseDoc.until -and ([datetime]$pauseDoc.until).ToUniversalTime() -gt [datetime]::UtcNow) {
+            $paused = $true
+        }
+    } catch { $paused = $false }
 }
 if ($signals.Count -gt 0) { Clear-UpdateDockSignals -Root $paths.Root }
 
@@ -167,8 +183,8 @@ $state = New-UpdateDockState -OverallStatus $overall -WingetPath $winget -Policy
     -LastSuccessAt $(if ($previous) { $previous.lastSuccessAt } else { $null })
 Write-UpdateDockAtomicJson -Path $paths.State -Object $state
 
-if ($DryRun -or -not $config.policy.autoUpdate) {
-    Write-WorkerLog "Dry run or autoUpdate disabled. Queue=$($queue.Count) Waiting=$($waiting.Count)"
+if ($DryRun -or -not $config.policy.autoUpdate -or $paused) {
+    Write-WorkerLog "Dry run, pause, or autoUpdate disabled. Queue=$($queue.Count) Waiting=$($waiting.Count) Paused=$paused"
     exit 0
 }
 

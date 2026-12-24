@@ -1,8 +1,8 @@
 # UpdateDock
 
-Linux-inspired Software Updater for Windows. A SYSTEM worker keeps Winget packages current in the background (policy-driven, Intune-ready, zero-touch). A native desktop app and system tray show status with Tela icons instead of toast spam.
+Linux-inspired Software Updater for Windows. A SYSTEM worker keeps Winget packages current in the background (policy-driven, Intune-ready, zero-touch). A compact Windows 11 tray flyout shows status with Tela icons instead of toast spam.
 
-Norwegian (Bokmål) is the default UI language. English is available from the title bar.
+The UI is English-only.
 
 ## Architecture
 
@@ -12,7 +12,7 @@ Norwegian (Bokmål) is the default UI language. English is available from the ti
 | --- | --- | --- |
 | Worker | `worker/` | PowerShell 5.1/7. Finds `winget.exe` in SYSTEM context, applies allowlist/blocklist, upgrades silently, defers apps that are open. |
 | State | `C:\ProgramData\UpdateDock\` | `state.json` and logs are SYSTEM-writable and Users read-only. User actions go to `signals\user-actions.json`. |
-| Desktop | `app/` | Tauri v2 + React. Tray icon follows `state.json`. The same frontend runs as a Vite web app with a mock Winget engine. |
+| Flyout | `app/` | Tauri v2 + React tray flyout (~392×560). Tray icon follows `state.json`. The same frontend runs as a Vite web app with a mock Winget engine and a Windows 11 taskbar preview. |
 | Intune | `intune/` | Install, uninstall, detection, and packaging scripts. |
 
 The worker never terminates a running process. If Chrome, Firefox, or another mapped app is open, the package is marked `waiting_for_close`. The user can defer for one hour or update when the app closes.
@@ -32,7 +32,7 @@ UpdateDock application code is MIT-licensed. See [`LICENSE`](LICENSE).
 
 ## Web preview
 
-The desktop UI also runs in a browser with a realistic mock Winget engine, so you can click through updating, deferral, history, and logs without Windows:
+The flyout also runs in a browser with a realistic mock Winget engine and a Windows 11 taskbar. Click the Tela tray icon to open or close the flyout:
 
 ```bash
 cd app
@@ -40,11 +40,11 @@ npm install
 npm run dev
 ```
 
-Demo toolbar scenarios: **Kjør oppdatering**, **App åpen (utsettelse)**, **Feil med logg**, **Alt oppdatert**.
+Demo pills: **Run update**, **App open**, **Error with log**, **History log**, **All up to date**.
 
 Query parameters for screenshots and deep links:
 
-- `?scenario=updating&theme=dark`
+- `?scenario=updating&theme=dark&freeze=1`
 - `?scenario=history-log&theme=light&view=history&log=VideoLAN.VLC`
 - `?scenario=uptodate&theme=light`
 
