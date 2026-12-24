@@ -1,0 +1,329 @@
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{
+    image::Image,
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager,
+};
+
+const TRAY_ID: &str = "updatedock-tray";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct UserAction {
+    #[serde(rename = "type")]
+    action_type: String,
+    #[serde(rename = "packageId")]
+    package_id: Option<String>,
+}
+
+#[derive(Default)]
+struct WatchGuard(Mutex<Option<RecommendedWatcher>>);
+
+fn data_root() -> PathBuf {
+    if let Ok(override_dir) = std::env::var("UPDATEDOCK_DATA") {
+        return PathBuf::from(override_dir);
+    }
+    #[cfg(windows)]
+    {
+        PathBuf::from(r"C:\ProgramData\UpdateDock")
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::temp_dir().join("UpdateDock")
+    }
+}
+
+fn state_path() -> PathBuf {
+    data_root().join("state.json")
+}
+
+fn config_path() -> PathBuf {
+    data_root().join("config.json")
+}
+
+fn logs_dir() -> PathBuf {
+    data_root().join("logs")
+}
+
+fn signal_path() -> PathBuf {
+    data_root().join("signals").join("user-actions.json")
+}
+
+fn read_json_file(path: &Path) -> Result<Value, String> {
+    let raw = fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    serde_json::from_str(&raw).map_err(|e| format!("parse {}: {e}", path.display()))
+}
+
+fn safe_package_id(package_id: &str) -> Result<String, String> {
+    if package_id.is_empty()
+        || !package_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'))
+    {
+        return Err("invalid package id".into());
+    }
+    Ok(package_id.to_string())
+}
+
+fn overall_status(state: &Value) -> String {
+    state
+        .get("overallStatus")
+        .and_then(|v| v.as_str())
+        .unwrap_or("up_to_date")
+        .to_string()
+}
+
+fn tray_icon_bytes(status: &str) -> &'static [u8] {
+    match status {
+        "updating" | "checking" => include_bytes!("../icons/tray-sync.png"),
+        "waiting" => include_bytes!("../icons/tray-warning.png"),
+        "error" => include_bytes!("../icons/tray-error.png"),
+        _ => include_bytes!("../icons/tray-default.png"),
+    }
+}
+
+fn tray_tooltip(status: &str) -> &'static str {
+    match status {
+        "updating" | "checking" => "UpdateDock — oppdaterer",
+        "waiting" => "UpdateDock — venter på at du lukker et program",
+        "error" => "UpdateDock — oppdatering feilet",
+        _ => "UpdateDock — alt er oppdatert",
+    }
+}
+
+fn apply_tray_status(app: &AppHandle, status: &str) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        if let Ok(icon) = Image::from_bytes(tray_icon_bytes(status)) {
+            let _ = tray.set_icon(Some(icon));
+        }
+        let _ = tray.set_tooltip(Some(tray_tooltip(status)));
+    }
+}
+
+fn emit_state(app: &AppHandle) {
+    if let Ok(state) = read_json_file(&state_path()) {
+        apply_tray_status(app, &overall_status(&state));
+        let _ = app.emit("state-updated", state);
+    }
+}
+
+#[tauri::command]
+fn get_state() -> Result<Value, String> {
+    let path = state_path();
+    if !path.exists() {
+        return Ok(serde_json::json!({
+            "schemaVersion": 1,
+            "generatedAt": chrono::Utc::now().to_rfc3339(),
+            "overallStatus": "checking",
+            "lastCheckAt": null,
+            "lastSuccessAt": null,
+            "wingetPath": null,
+            "queue": [],
+            "waiting": [],
+            "history": [],
+            "summary": { "pending": 0, "updating": 0, "waiting": 0, "updated": 0, "failed": 0 }
+        }));
+    }
+    read_json_file(&path)
+}
+
+#[tauri::command]
+fn get_config() -> Result<Value, String> {
+    let path = config_path();
+    if !path.exists() {
+        return Ok(serde_json::json!({
+            "schemaVersion": 1,
+            "branding": {
+                "appName": "UpdateDock",
+                "orgName": "Contoso IT",
+                "orgBadge": "Administrert",
+                "accentColor": "#0F6CBD"
+            },
+            "schedule": {
+                "intervalHours": 4,
+                "runAtStartup": true,
+                "quietHours": { "enabled": false, "start": "22:00", "end": "06:00" }
+            },
+            "policy": {
+                "mode": "blocklist",
+                "allowlist": [],
+                "blocklist": ["Microsoft.WindowsStore", "Microsoft.DesktopAppInstaller"],
+                "autoUpdate": true,
+                "deferralMinutes": 60,
+                "maxDeferralCount": 3,
+                "killRunningApps": false
+            },
+            "managedBy": "Microsoft Intune"
+        }));
+    }
+    read_json_file(&path)
+}
+
+#[tauri::command]
+fn get_log(package_id: String) -> Result<String, String> {
+    let id = safe_package_id(&package_id)?;
+    let path = logs_dir().join(format!("{id}.log"));
+    if !path.exists() {
+        return Ok(format!("Ingen logg funnet for {id}.\n"));
+    }
+    fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn write_user_action(action: UserAction) -> Result<(), String> {
+    match action.action_type.as_str() {
+        "defer" | "update_when_closed" | "check_now" => {}
+        _ => return Err("unsupported action".into()),
+    }
+    if action.action_type != "check_now" {
+        let id = action.package_id.as_deref().unwrap_or("");
+        safe_package_id(id)?;
+    }
+
+    let dir = data_root().join("signals");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+
+    let path = signal_path();
+    let mut actions: Vec<UserAction> = if path.exists() {
+        let raw = fs::read_to_string(&path).unwrap_or_else(|_| "{\"actions\":[]}".into());
+        serde_json::from_str::<Value>(&raw)
+            .ok()
+            .and_then(|v| v.get("actions").cloned())
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    actions.push(action);
+    let body = serde_json::json!({ "actions": actions });
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, serde_json::to_vec_pretty(&body).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn start_watcher(app: AppHandle) -> Result<RecommendedWatcher, String> {
+    let root = data_root();
+    let _ = fs::create_dir_all(&root);
+    let handle = app.clone();
+    let mut watcher = notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
+        if let Ok(event) = res {
+            let touches_state = event.paths.iter().any(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.eq_ignore_ascii_case("state.json"))
+                    .unwrap_or(false)
+            });
+            if touches_state
+                && matches!(
+                    event.kind,
+                    EventKind::Modify(_) | EventKind::Create(_) | EventKind::Any
+                )
+            {
+                emit_state(&handle);
+            }
+        }
+    })
+    .map_err(|e| e.to_string())?;
+
+    if root.exists() {
+        watcher
+            .watch(&root, RecursiveMode::NonRecursive)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(watcher)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(WatchGuard::default())
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            get_config,
+            get_log,
+            write_user_action
+        ])
+        .setup(|app| {
+            let show = MenuItem::with_id(app, "show", "Åpne UpdateDock", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Avslutt", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &quit])?;
+
+            let icon = Image::from_bytes(include_bytes!("../icons/tray-default.png"))
+                .unwrap_or_else(|_| app.default_window_icon().unwrap().clone());
+
+            let _tray = TrayIconBuilder::with_id(TRAY_ID)
+                .icon(icon)
+                .tooltip("UpdateDock")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.unminimize();
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.unminimize();
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                })
+                .build(app)?;
+
+            emit_state(app.handle());
+
+            match start_watcher(app.handle().clone()) {
+                Ok(watcher) => {
+                    if let Ok(mut guard) = app.state::<WatchGuard>().0.lock() {
+                        *guard = Some(watcher);
+                    }
+                }
+                Err(err) => {
+                    eprintln!("state watcher unavailable: {err}");
+                }
+            }
+
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running UpdateDock");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_path_traversal_package_ids() {
+        assert!(safe_package_id("../secret").is_err());
+        assert!(safe_package_id("Mozilla.Firefox").is_ok());
+        assert!(safe_package_id("Notepad++.Notepad++").is_ok());
+    }
+
+    #[test]
+    fn maps_status_to_tooltip() {
+        assert!(tray_tooltip("up_to_date").contains("oppdatert"));
+        assert!(tray_tooltip("waiting").contains("venter"));
+    }
+}

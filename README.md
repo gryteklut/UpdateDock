@@ -1,3 +1,93 @@
-# New repo
+# UpdateDock
 
-This repo was created by a Cursor cloud agent.
+Linux-inspired Software Updater for Windows. A SYSTEM worker keeps Winget packages current in the background (policy-driven, Intune-ready, zero-touch). A native desktop app and system tray show status with Tela icons instead of toast spam.
+
+Norwegian (Bokmål) is the default UI language. English is available from the title bar.
+
+## Architecture
+
+**Track A — Standalone SYSTEM worker + Tauri v2 desktop app**
+
+| Layer | Path | Role |
+| --- | --- | --- |
+| Worker | `worker/` | PowerShell 5.1/7. Finds `winget.exe` in SYSTEM context, applies allowlist/blocklist, upgrades silently, defers apps that are open. |
+| State | `C:\ProgramData\UpdateDock\` | `state.json` and logs are SYSTEM-writable and Users read-only. User actions go to `signals\user-actions.json`. |
+| Desktop | `app/` | Tauri v2 + React. Tray icon follows `state.json`. The same frontend runs as a Vite web app with a mock Winget engine. |
+| Intune | `intune/` | Install, uninstall, detection, and packaging scripts. |
+
+The worker never terminates a running process. If Chrome, Firefox, or another mapped app is open, the package is marked `waiting_for_close`. The user can defer for one hour or update when the app closes.
+
+## Icons
+
+Status and tray icons come from the **Tela** icon theme chosen for this project:
+
+- `emblem-default` — up to date
+- `emblem-downloads` / `emblem-synchronizing` — updating
+- `emblem-warning` — waiting / advisory
+- `emblem-important` / `dialog-error` — error
+
+Tela is licensed under the GNU General Public License v3.0. The full license text is in [`LICENSES/Tela-GPL-3.0.txt`](LICENSES/Tela-GPL-3.0.txt). Upstream: [vinceliuice/Tela-icon-theme](https://github.com/vinceliuice/Tela-icon-theme).
+
+UpdateDock application code is MIT-licensed. See [`LICENSE`](LICENSE).
+
+## Web preview
+
+The desktop UI also runs in a browser with a realistic mock Winget engine, so you can click through updating, deferral, history, and logs without Windows:
+
+```bash
+cd app
+npm install
+npm run dev
+```
+
+Demo toolbar scenarios: **Kjør oppdatering**, **App åpen (utsettelse)**, **Feil med logg**, **Alt oppdatert**.
+
+Query parameters for screenshots and deep links:
+
+- `?scenario=updating&theme=dark`
+- `?scenario=history-log&theme=light&view=history&log=VideoLAN.VLC`
+- `?scenario=uptodate&theme=light`
+
+## Windows desktop
+
+Requirements: Windows 11, WebView2, Node.js 22, Rust stable, Winget (DesktopAppInstaller).
+
+```powershell
+cd app
+npm install
+npm run tauri dev
+```
+
+## Worker
+
+```powershell
+# SYSTEM scheduled task runs:
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\UpdateDock\worker\UpdateDock.Worker.ps1"
+```
+
+Configuration: `worker/config.json` (schema: `worker/config.schema.json`).  
+Runtime state: `worker/state.schema.json`.
+
+## Intune
+
+```powershell
+# After staging / building:
+.\intune\New-IntunePackage.ps1
+```
+
+| Script | Purpose |
+| --- | --- |
+| `intune/Install-UpdateDock.ps1` | Copies the worker, sets ProgramData ACLs, registers the SYSTEM task |
+| `intune/Uninstall-UpdateDock.ps1` | Removes tasks and program files |
+| `intune/Detect-UpdateDock.ps1` | Win32 detection |
+| `intune/New-IntunePackage.ps1` | Stages payload and wraps `.intunewin` when the Content Prep Tool is present |
+
+Install command:
+
+```text
+powershell.exe -ExecutionPolicy Bypass -File intune\Install-UpdateDock.ps1
+```
+
+## CI
+
+`.github/workflows/windows-ci.yml` runs on `windows-latest`: JSON schema validation, frontend tests and build, `cargo check` / `cargo test`, PowerShell parse + Pester, and a Tauri Windows bundle.

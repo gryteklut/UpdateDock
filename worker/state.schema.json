@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://updatedock.local/schemas/state.schema.json",
+  "title": "UpdateDock runtime state",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "generatedAt",
+    "overallStatus",
+    "lastCheckAt",
+    "queue",
+    "waiting",
+    "history",
+    "summary"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "machine": { "type": "string" },
+    "overallStatus": {
+      "type": "string",
+      "enum": ["up_to_date", "checking", "updating", "waiting", "error"]
+    },
+    "lastCheckAt": { "type": ["string", "null"], "format": "date-time" },
+    "lastSuccessAt": { "type": ["string", "null"], "format": "date-time" },
+    "wingetPath": { "type": ["string", "null"] },
+    "policySnapshot": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "queue": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/queueItem" }
+    },
+    "waiting": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/waitingItem" }
+    },
+    "history": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/historyItem" }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pending", "updating", "waiting", "updated", "failed"],
+      "properties": {
+        "pending": { "type": "integer", "minimum": 0 },
+        "updating": { "type": "integer", "minimum": 0 },
+        "waiting": { "type": "integer", "minimum": 0 },
+        "updated": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "queueItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["packageId", "name", "currentVersion", "availableVersion", "status", "progress", "phase"],
+      "properties": {
+        "packageId": { "type": "string" },
+        "name": { "type": "string" },
+        "currentVersion": { "type": "string" },
+        "availableVersion": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "downloading", "installing", "completed", "failed", "waiting_for_close"]
+        },
+        "progress": { "type": "number", "minimum": 0, "maximum": 100 },
+        "phase": { "type": "string" },
+        "bytesPerSecond": { "type": ["number", "null"], "minimum": 0 },
+        "logFile": { "type": ["string", "null"] }
+      }
+    },
+    "waitingItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["packageId", "name", "currentVersion", "availableVersion", "processNames", "deferCount"],
+      "properties": {
+        "packageId": { "type": "string" },
+        "name": { "type": "string" },
+        "currentVersion": { "type": "string" },
+        "availableVersion": { "type": "string" },
+        "processNames": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "deferUntil": { "type": ["string", "null"], "format": "date-time" },
+        "deferCount": { "type": "integer", "minimum": 0 },
+        "updateWhenClosed": { "type": "boolean" }
+      }
+    },
+    "historyItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "packageId", "name", "fromVersion", "toVersion", "result", "startedAt", "finishedAt", "exitCode"],
+      "properties": {
+        "id": { "type": "string" },
+        "packageId": { "type": "string" },
+        "name": { "type": "string" },
+        "fromVersion": { "type": "string" },
+        "toVersion": { "type": "string" },
+        "result": { "type": "string", "enum": ["updated", "failed", "skipped", "deferred"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "finishedAt": { "type": "string", "format": "date-time" },
+        "exitCode": { "type": "integer" },
+        "logFile": { "type": ["string", "null"] },
+        "message": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

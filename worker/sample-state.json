@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-24T18:40:00.000Z",
+  "machine": "CONTOSO-LT-014",
+  "overallStatus": "updating",
+  "lastCheckAt": "2026-12-24T18:38:12.000Z",
+  "lastSuccessAt": "2026-12-24T14:02:44.000Z",
+  "wingetPath": "C:\\Program Files\\WindowsApps\\Microsoft.DesktopAppInstaller_1.9.25200.0_x64__8wekyb3d8bbwe\\winget.exe",
+  "policySnapshot": {
+    "mode": "blocklist",
+    "autoUpdate": true,
+    "managedBy": "Microsoft Intune"
+  },
+  "queue": [
+    {
+      "packageId": "Mozilla.Firefox",
+      "name": "Mozilla Firefox",
+      "currentVersion": "133.0",
+      "availableVersion": "134.0",
+      "status": "downloading",
+      "progress": 62,
+      "phase": "downloading",
+      "bytesPerSecond": 4823449,
+      "logFile": "Mozilla.Firefox.log"
+    },
+    {
+      "packageId": "Microsoft.VisualStudioCode",
+      "name": "Visual Studio Code",
+      "currentVersion": "1.96.2",
+      "availableVersion": "1.96.4",
+      "status": "queued",
+      "progress": 0,
+      "phase": "queued",
+      "bytesPerSecond": null,
+      "logFile": null
+    }
+  ],
+  "waiting": [
+    {
+      "packageId": "Google.Chrome",
+      "name": "Google Chrome",
+      "currentVersion": "131.0.6778.86",
+      "availableVersion": "132.0.6834.84",
+      "processNames": ["chrome"],
+      "deferUntil": null,
+      "deferCount": 0,
+      "updateWhenClosed": true
+    }
+  ],
+  "history": [
+    {
+      "id": "h-7zip-1",
+      "packageId": "7zip.7zip",
+      "name": "7-Zip",
+      "fromVersion": "24.08",
+      "toVersion": "24.09",
+      "result": "updated",
+      "startedAt": "2026-12-24T14:01:10.000Z",
+      "finishedAt": "2026-12-24T14:02:44.000Z",
+      "exitCode": 0,
+      "logFile": "7zip.7zip.log",
+      "message": "Successfully installed"
+    },
+    {
+      "id": "h-vlc-1",
+      "packageId": "VideoLAN.VLC",
+      "name": "VLC media player",
+      "fromVersion": "3.0.21",
+      "toVersion": "3.0.22",
+      "result": "failed",
+      "startedAt": "2026-12-23T09:12:03.000Z",
+      "finishedAt": "2026-12-23T09:13:41.000Z",
+      "exitCode": 1603,
+      "logFile": "VideoLAN.VLC.log",
+      "message": "Installer failed with exit code: 1603"
+    }
+  ],
+  "summary": {
+    "pending": 1,
+    "updating": 1,
+    "waiting": 1,
+    "updated": 1,
+    "failed": 1
+  }
+}

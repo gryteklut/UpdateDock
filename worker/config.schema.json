@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://updatedock.local/schemas/config.schema.json",
+  "title": "UpdateDock configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "branding", "schedule", "policy"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "branding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["appName", "orgName", "orgBadge", "accentColor"],
+      "properties": {
+        "appName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "orgBadge": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "accentColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+      }
+    },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["intervalHours", "runAtStartup", "quietHours"],
+      "properties": {
+        "intervalHours": { "type": "integer", "minimum": 1, "maximum": 168 },
+        "runAtStartup": { "type": "boolean" },
+        "quietHours": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "start", "end"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "start": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+            "end": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$" }
+          }
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "allowlist", "blocklist", "autoUpdate", "deferralMinutes", "maxDeferralCount", "killRunningApps"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["allowlist", "blocklist"] },
+        "allowlist": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "blocklist": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "autoUpdate": { "type": "boolean" },
+        "deferralMinutes": { "type": "integer", "minimum": 15, "maximum": 1440 },
+        "maxDeferralCount": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "killRunningApps": {
+          "type": "boolean",
+          "description": "Must remain false. UpdateDock never terminates user processes."
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "language": { "type": "string", "enum": ["nb", "en"] },
+        "theme": { "type": "string", "enum": ["system", "dark", "light"] }
+      }
+    },
+    "managedBy": {
+      "type": "string",
+      "description": "Set by Intune / MDM. Displayed as read-only in the desktop app."
+    }
+  }
+}

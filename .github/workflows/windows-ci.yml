@@ -1,0 +1,76 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Validate JSON schemas
+        run: node scripts/validate-schemas.mjs
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Frontend typecheck, unit tests, and production build
+        working-directory: app
+        run: |
+          npm test
+          npm run build
+
+      - name: Rust check and tests
+        working-directory: app/src-tauri
+        run: |
+          cargo check
+          cargo test
+
+      - name: PowerShell syntax check
+        run: |
+          $files = @(
+            Get-ChildItem worker -Filter *.ps1 -Recurse
+            Get-ChildItem worker -Filter *.psm1 -Recurse
+            Get-ChildItem intune -Filter *.ps1
+          )
+          foreach ($f in $files) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$($f.Name): $($_.Message)" }
+              throw "Parse errors in $($f.FullName)"
+            }
+            Write-Host "Parsed $($f.FullName)"
+          }
+
+      - name: Pester worker tests
+        run: |
+          Install-Module Pester -Force -Scope CurrentUser -MinimumVersion 5.0.0
+          Import-Module Pester
+          $config = New-PesterConfiguration
+          $config.Run.Path = "worker/tests"
+          $config.Output.Verbosity = "Detailed"
+          $config.Run.Exit = $true
+          Invoke-Pester -Configuration $config
+
+      - name: Build Tauri Windows bundle
+        working-directory: app
+        run: npm run tauri build
+        env:
+          CI: true
