@@ -4,6 +4,12 @@ Linux-inspired Software Updater for Windows. A SYSTEM worker keeps Winget packag
 
 The UI is English-only.
 
+## Screenshots
+
+| Up to date | Updating apps | History |
+| --- | --- | --- |
+| ![Light resting flyout showing Up to date and 2 today](docs/screenshots/up-to-date.png) | ![Dark updating flyout showing Firefox at 62% with a progress bar](docs/screenshots/updating.png) | ![Dark expanded history showing 7-Zip, Notepad++, and Chrome](docs/screenshots/history.png) |
+
 ## Architecture
 
 **Track A — Standalone SYSTEM worker + Tauri v2 desktop app**
