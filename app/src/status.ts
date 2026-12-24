@@ -1,8 +1,23 @@
-import type { OverallStatus, QueueItem, UpdateState } from "./types";
+import type { HistoryItem, OverallStatus, QueueItem, UpdateState } from "./types";
 import { t } from "./i18n";
 
 export function visibleWaiting(waiting: UpdateState["waiting"]): UpdateState["waiting"] {
   return waiting.filter((item) => !item.hidden);
+}
+
+export function visibleHistory(history: HistoryItem[]): HistoryItem[] {
+  return history.filter((item) => item.result === "updated");
+}
+
+export function visibleQueue(queue: QueueItem[]): QueueItem[] {
+  return queue.filter((item) => item.status !== "failed");
+}
+
+export function userFacingStatus(state: Pick<UpdateState, "overallStatus" | "queue" | "waiting"> | null): OverallStatus {
+  if (!state) return "checking";
+  const derived = deriveOverallStatus(state);
+  if (derived === "updating" || derived === "checking") return "updating";
+  return "up_to_date";
 }
 
 export function deriveOverallStatus(state: Pick<UpdateState, "overallStatus" | "queue" | "waiting">): OverallStatus {
@@ -19,10 +34,6 @@ export function trayIconFor(status: OverallStatus): string {
     case "updating":
     case "checking":
       return "/tela/emblem-synchronizing.svg";
-    case "waiting":
-      return "/tela/emblem-warning.svg";
-    case "error":
-      return "/tela/emblem-important.svg";
     default:
       return "/tela/emblem-default.svg";
   }
@@ -31,13 +42,8 @@ export function trayIconFor(status: OverallStatus): string {
 export function heroIconFor(status: OverallStatus): string {
   switch (status) {
     case "updating":
-      return "/tela/emblem-downloads.svg";
     case "checking":
-      return "/tela/emblem-synchronizing.svg";
-    case "waiting":
-      return "/tela/emblem-warning.svg";
-    case "error":
-      return "/tela/dialog-error.svg";
+      return "/tela/emblem-downloads.svg";
     default:
       return "/tela/emblem-default.svg";
   }
@@ -65,21 +71,9 @@ export function formatClock(iso: string | null): string {
 }
 
 export function statusPhrase(state: UpdateState | null): string {
-  if (!state) return t("checking");
-  const status = state.overallStatus;
-  if (status === "checking") return t("checking");
-  if (status === "updating") {
-    const n = activeQueueCount(state.queue);
-    return n === 1 ? t("updatingOne") : t("updatingN", { n: Math.max(n, 1) });
-  }
-  if (status === "waiting") {
-    const waiting = visibleWaiting(state.waiting);
-    return waiting.length === 1 ? t("waitingOne") : t("waitingN", { n: waiting.length });
-  }
-  if (status === "error") {
-    const n = Math.max(state.queue.filter((q) => q.status === "failed").length, 1);
-    return n === 1 ? t("failedOne") : t("failedN", { n });
-  }
+  if (!state) return t("updatingN");
+  const status = userFacingStatus(state);
+  if (status === "updating" || status === "checking") return t("updatingN");
   return t("upToDate");
 }
 

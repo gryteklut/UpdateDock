@@ -43,12 +43,12 @@ npm install
 npm run dev
 ```
 
-Demo pills: **Run update**, **App open**, **Error with log**, **History log**, **All up to date**.
+Demo pills: **Run update**, **App open**, **Silent failure**, **History log**, **All up to date**.
 
 Query parameters for screenshots and deep links:
 
 - `?scenario=updating&theme=dark&freeze=1`
-- `?scenario=history-log&theme=dark&log=VideoLAN.VLC`
+- `?scenario=error&theme=dark&expand=1&freeze=1`
 - `?scenario=uptodate&theme=light`
 - `?scenario=uptodate&theme=dark&policy=1&excluded=1`
 

@@ -42,7 +42,7 @@ export const copy = {
   demoBar: "Preview",
   demoRun: "Run update",
   demoWaiting: "App open",
-  demoError: "Error with log",
+  demoError: "Silent failure",
   demoClean: "All up to date",
   demoHistory: "History log",
   themeLight: "Light",

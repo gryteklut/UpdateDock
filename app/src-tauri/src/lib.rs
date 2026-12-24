@@ -102,8 +102,6 @@ fn overall_status(state: &Value) -> String {
 fn tray_icon_bytes(status: &str) -> &'static [u8] {
     match status {
         "updating" | "checking" => include_bytes!("../icons/tray-sync.png"),
-        "waiting" => include_bytes!("../icons/tray-warning.png"),
-        "error" => include_bytes!("../icons/tray-error.png"),
         _ => include_bytes!("../icons/tray-default.png"),
     }
 }
@@ -111,8 +109,6 @@ fn tray_icon_bytes(status: &str) -> &'static [u8] {
 fn tray_tooltip(status: &str) -> &'static str {
     match status {
         "updating" | "checking" => "UpdateDock — updating",
-        "waiting" => "UpdateDock — waiting for an app to close",
-        "error" => "UpdateDock — update failed",
         _ => "UpdateDock — all up to date",
     }
 }
@@ -589,6 +585,8 @@ mod tests {
     #[test]
     fn maps_status_to_tooltip() {
         assert!(tray_tooltip("up_to_date").contains("up to date"));
-        assert!(tray_tooltip("waiting").contains("waiting"));
+        assert!(tray_tooltip("error").contains("up to date"));
+        assert!(tray_tooltip("waiting").contains("up to date"));
+        assert!(tray_tooltip("updating").contains("updating"));
     }
 }

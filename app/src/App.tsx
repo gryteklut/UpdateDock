@@ -21,6 +21,9 @@ import {
   statusPhrase,
   trayIconFor,
   updatedTodayCount,
+  userFacingStatus,
+  visibleHistory,
+  visibleQueue,
   visibleWaiting,
 } from "./status";
 import type {
@@ -178,10 +181,12 @@ export default function App() {
       unsub = engine.subscribe(setState);
       if ((query.scenario ?? "updating") === "updating" && !query.freeze) engine.startLiveProgress();
       if (query.scenario === "history-log" || query.log) {
-        const pkg = query.log ?? "VideoLAN.VLC";
-        const item = engine.state.history.find((h) => h.packageId === pkg) ?? engine.state.history[0];
+        setHistoryOpen(true);
+        const pkg = query.log;
+        const item = pkg
+          ? visibleHistory(engine.state.history).find((h) => h.packageId === pkg)
+          : undefined;
         if (item) {
-          setHistoryOpen(true);
           setLogItem(item);
           setLogText(engine.getLog(item.packageId));
         }
@@ -227,17 +232,16 @@ export default function App() {
   }, [native]);
 
   const shownWaiting = visibleWaiting(state?.waiting ?? []);
-  const status = state
-    ? (state.overallStatus === "waiting" && shownWaiting.length === 0
-        ? (state.queue.length > 0 ? "updating" : "up_to_date")
-        : state.overallStatus)
-    : "checking";
-  const phrase = statusPhrase(state ? { ...state, overallStatus: status, waiting: shownWaiting } : null);
+  const shownQueue = visibleQueue(state?.queue ?? []);
+  const status = userFacingStatus(state ? { ...state, queue: shownQueue, waiting: shownWaiting } : null);
+  const phrase = statusPhrase(state ? { ...state, overallStatus: status, queue: shownQueue, waiting: shownWaiting } : null);
   const todayCount = updatedTodayCount(state);
   const todayLabel =
     todayCount === 1 ? t("updatedTodayOne") : todayCount > 0 ? t("updatedToday", { n: todayCount }) : t("recentUpdates");
 
   async function openLog(item: HistoryItem | QueueItem) {
+    const failed = ("result" in item && item.result === "failed") || ("status" in item && item.status === "failed");
+    if (failed) return;
     setLogItem(item);
     setCopied(false);
     setTechOpen(false);
@@ -261,24 +265,23 @@ export default function App() {
     closeDisclosure();
     if (id === "history-log") {
       setHistoryOpen(true);
-      const item = engineRef.current?.state.history.find((h) => h.result === "failed");
-      if (item) void openLog(item);
+      setLogItem(null);
     } else {
       setLogItem(null);
     }
   }
 
   const appliedTheme = resolveTheme(themeMode);
-  const recent = (state?.history ?? []).slice(0, 5);
+  const recent = visibleHistory(state?.history ?? []).slice(0, 5);
   const idleRest =
     !logItem &&
-    (state?.queue.length ?? 0) === 0 &&
+    shownQueue.length === 0 &&
     shownWaiting.length === 0 &&
     (status === "up_to_date" || status === "checking");
   const calm = idleRest && !historyDrawer.present;
 
   useEffect(() => {
-    const nextAura = status === "updating" || status === "checking" ? "updating" : status === "error" ? "error" : "idle";
+    const nextAura = status === "updating" || status === "checking" ? "updating" : "idle";
     const historyLen = state?.history.length ?? 0;
     const finishedOne = historyLen > historyLenRef.current && historyLenRef.current > 0;
     const finishedAll = statusRef.current === "updating" && status === "up_to_date";
@@ -423,9 +426,9 @@ export default function App() {
             </button>
           </header>
 
-          {state && (state.queue.length > 0 || shownWaiting.length > 0) && (
+          {state && (shownQueue.length > 0 || shownWaiting.length > 0) && (
             <div className="flyout-body">
-              {state.queue.map((item) => (
+              {shownQueue.map((item) => (
                 <QueueRow key={item.packageId} item={item} onOpen={() => void openLog(item)} />
               ))}
               {shownWaiting.map((item) => (
@@ -447,10 +450,8 @@ export default function App() {
           >
             {recent.length === 0 && <p className="muted empty-note">{t("historyEmpty")}</p>}
             {recent.map((item) => (
-              <button key={item.id} className={`history-row${item.result === "failed" ? " retry" : ""}`} onClick={() => void openLog(item)}>
-                <span className={item.result === "failed" ? "retry-name" : "app-name"}>
-                  {item.result === "failed" ? `${shortName(item.name)} · ${t("retryLater")}` : shortName(item.name)}
-                </span>
+              <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
+                <span className="app-name">{shortName(item.name)}</span>
               </button>
             ))}
           </div>

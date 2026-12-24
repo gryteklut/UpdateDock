@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copy, t } from "./i18n";
 import { scenarioState, MockWingetEngine } from "./mock/engine";
-import { compactVersion, deriveOverallStatus, formatBytesPerSecond, statusPhrase, trayIconFor, visibleWaiting } from "./status";
+import { compactVersion, deriveOverallStatus, formatBytesPerSecond, statusPhrase, trayIconFor, userFacingStatus, visibleHistory, visibleQueue, visibleWaiting } from "./status";
 
 describe("i18n", () => {
   it("uses English copy for the up-to-date hero", () => {
@@ -15,8 +15,8 @@ describe("status", () => {
   it("maps tray icons to Tela emblems", () => {
     expect(trayIconFor("up_to_date")).toContain("emblem-default");
     expect(trayIconFor("updating")).toContain("emblem-synchronizing");
-    expect(trayIconFor("waiting")).toContain("emblem-warning");
-    expect(trayIconFor("error")).toContain("emblem-important");
+    expect(trayIconFor("waiting")).toContain("emblem-default");
+    expect(trayIconFor("error")).toContain("emblem-default");
   });
 
   it("derives updating from an active queue", () => {
@@ -37,6 +37,22 @@ describe("status", () => {
 
   it("formats download speed", () => {
     expect(formatBytesPerSecond(4_823_449)).toBe("4.8 MB");
+  });
+
+  it("hides failed updates from the user-facing flyout", () => {
+    const state = scenarioState("error");
+    expect(state.history.some((item) => item.result === "failed" && item.name.includes("VLC"))).toBe(true);
+    expect(state.queue.some((item) => item.status === "failed")).toBe(true);
+    expect(userFacingStatus(state)).toBe("up_to_date");
+    expect(statusPhrase(state)).toBe("Up to date");
+    expect(trayIconFor(userFacingStatus(state))).toContain("emblem-default");
+    expect(visibleQueue(state.queue)).toHaveLength(0);
+    expect(visibleHistory(state.history).every((item) => item.result === "updated")).toBe(true);
+    expect(visibleHistory(state.history).map((item) => item.name)).toEqual([
+      "7-Zip",
+      "Notepad++",
+      "Google Chrome",
+    ]);
   });
 
   it("shortens long target versions", () => {
