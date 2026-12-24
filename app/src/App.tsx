@@ -108,7 +108,6 @@ export default function App() {
   const [flyoutOpen, setFlyoutOpen] = useState(native ? false : (query.flyout ?? true));
   const closeTimerRef = useRef<number | null>(null);
   const [historyOpen, setHistoryOpen] = useState(query.expand || query.policy || query.excluded);
-  const [detailsCopied, setDetailsCopied] = useState(false);
   const [techOpen, setTechOpen] = useState(false);
   const historyDrawer = useDrawer(historyOpen, query.freeze);
   const techDrawer = useDrawer(techOpen, query.freeze);
@@ -119,7 +118,6 @@ export default function App() {
   const statusRef = useRef(statusSafe(null));
 
   useEffect(() => {
-    document.documentElement.style.setProperty("--accent", config.branding.accentColor);
     document.documentElement.lang = "en";
     document.title = config.branding.appName;
     document.documentElement.classList.toggle("native-flyout", native);
@@ -245,18 +243,6 @@ export default function App() {
     setTechOpen(false);
     if (native) setLogText(await loadNativeLog(item.packageId));
     else setLogText(engineRef.current?.getLog(item.packageId) ?? logFor(item.packageId));
-  }
-
-  function diagnosticSummary(): string {
-    const excluded = config.wau?.excluded ?? (Array.isArray(state?.policySnapshot?.excluded) ? (state?.policySnapshot?.excluded as string[]) : []);
-    return [
-      `UpdateDock details for IT`,
-      `Engine: ${config.engine ?? state?.engine ?? "standalone"}`,
-      `Schedule: ${config.wau?.scheduleLabel ?? `Every ${config.schedule.intervalHours} hours`}`,
-      `Managed by: ${config.managedBy ?? "IT"}`,
-      `Excluded: ${excluded.join(", ") || "none"}`,
-      `Status: ${status}`,
-    ].join("\n");
   }
 
   async function act(type: "defer" | "update_when_closed" | "check_now" | "pause", packageId?: string) {
@@ -467,21 +453,6 @@ export default function App() {
                 </span>
               </button>
             ))}
-
-            {state && (
-              <div className="care-block">
-                <p className="care-line">{t("careLine")}</p>
-                <button
-                  className="text-btn"
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(diagnosticSummary());
-                    setDetailsCopied(true);
-                  }}
-                >
-                  {detailsCopied ? t("copied") : t("copyDetails")}
-                </button>
-              </div>
-            )}
           </div>
 
           {!idleRest && <div className="today-slot">{todayButton}</div>}

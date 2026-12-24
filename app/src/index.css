@@ -6,37 +6,39 @@
   interpolate-size: allow-keywords;
   --spring-flyout: linear(0, 0.050 4.2%, 0.171 8.3%, 0.324 12.5%, 0.484 16.7%, 0.633 20.8%, 0.761 25.0%, 0.865 29.2%, 0.942 33.3%, 0.997 37.5%, 1.032 41.7%, 1.051 45.8%, 1.058 50.0%, 1.057 54.2%, 1.051 58.3%, 1.043 62.5%, 1.033 66.7%, 1.024 70.8%, 1.016 75.0%, 1.010 79.2%, 1.005 83.3%, 1.001 87.5%, 0.999 91.7%, 0.997 95.8%, 1);
   --spring-check: linear(0, 0.079 5.6%, 0.265 11.1%, 0.490 16.7%, 0.707 22.2%, 0.886 27.8%, 1.016 33.3%, 1.095 38.9%, 1.130 44.4%, 1.134 50.0%, 1.116 55.6%, 1.088 61.1%, 1.057 66.7%, 1.029 72.2%, 1.008 77.8%, 0.993 83.3%, 0.985 88.9%, 0.982 94.4%, 1);
-  --accent: #0b5cab;
+  --accent: #0067c0;
   --bg: #e7eef6;
-  --surface: rgba(255, 255, 255, 0.84);
-  --surface-solid: #ffffff;
-  --border: rgba(16, 24, 32, 0.12);
-  --text: #141414;
+  --surface: rgba(249, 249, 249, 0.78);
+  --surface-solid: #f3f3f3;
+  --border: rgba(0, 0, 0, 0.08);
+  --highlight: rgba(255, 255, 255, 0.72);
+  --text: #1a1a1a;
   --muted: #3a4350;
   --danger: #9f1d14;
   --retry: #7a4b00;
   --success: #0d6b42;
-  --focus: #0b5cab;
-  --progress-track: rgba(16, 24, 32, 0.12);
+  --focus: #0067c0;
+  --progress-track: rgba(0, 0, 0, 0.08);
   --taskbar: rgba(243, 243, 243, 0.78);
-  --flyout-shadow: 0 12px 28px rgba(28, 48, 72, 0.14);
+  --flyout-shadow: 0 8px 16px rgba(0, 0, 0, 0.14);
 }
 
 html.dark {
-  --accent: #7ec4f2;
+  --accent: #60cdff;
   --bg: #0d1420;
-  --surface: rgba(16, 18, 22, 0.82);
-  --surface-solid: #14161a;
-  --border: rgba(255, 255, 255, 0.16);
-  --text: #f6f7f8;
+  --surface: rgba(32, 32, 32, 0.78);
+  --surface-solid: #202020;
+  --border: rgba(255, 255, 255, 0.08);
+  --highlight: rgba(255, 255, 255, 0.10);
+  --text: #ffffff;
   --muted: #d5dbe3;
   --danger: #ffb4bc;
   --retry: #f0c36a;
   --success: #8ee0b6;
-  --focus: #9fd4f7;
-  --progress-track: rgba(255, 255, 255, 0.14);
-  --taskbar: rgba(18, 20, 26, 0.78);
-  --flyout-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+  --focus: #60cdff;
+  --progress-track: rgba(255, 255, 255, 0.10);
+  --taskbar: rgba(32, 32, 32, 0.78);
+  --flyout-shadow: 0 8px 16px rgba(0, 0, 0, 0.36);
 }
 
 * { box-sizing: border-box; }
@@ -46,7 +48,7 @@ html, body, #root {
   min-height: 100%;
   background: var(--bg);
   color: var(--text);
-  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
   font-weight: 400;
   line-height: 1.35;
@@ -104,11 +106,11 @@ html.dark .preview-wallpaper {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--flyout-shadow);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--highlight), var(--flyout-shadow);
   overflow: hidden;
-  backdrop-filter: blur(40px) saturate(1.35);
-  -webkit-backdrop-filter: blur(40px) saturate(1.35);
+  backdrop-filter: blur(30px) saturate(1.25);
+  -webkit-backdrop-filter: blur(30px) saturate(1.25);
   transform-origin: bottom right;
   opacity: 1;
   scale: 1;
@@ -250,7 +252,7 @@ html:not(.dark) .flyout-specular {
 
 .native-shell .flyout {
   width: 100%;
-  border-radius: 12px;
+  border-radius: 8px;
 }
 
 .flyout.calm {
@@ -398,8 +400,8 @@ html:not(.dark) .flyout-specular {
   height: 100%;
   overflow: hidden;
   border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 78%, white), var(--accent));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
   transition-property: width;
   transition-duration: 0.28s;
   transition-timing-function: ease-out;
@@ -461,17 +463,10 @@ html:not(.dark) .flyout-specular {
 .copy-btn { margin-left: auto; }
 .text-btn:hover { color: var(--text); }
 
-.history-pane { padding: 4px 8px 8px; }
-.care-line { white-space: nowrap; }
+.history-pane { padding: 4px 12px 8px; }
 .retry-name { font-weight: 500; }
 .empty-note { margin: 4px 0; }
 
-.care-block {
-  margin-top: 8px;
-  display: grid;
-  gap: 4px;
-}
-.care-line,
 .care-note {
   margin: 0;
   color: var(--muted);
