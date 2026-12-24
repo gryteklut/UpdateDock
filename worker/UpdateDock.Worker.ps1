@@ -121,12 +121,16 @@ foreach ($pkg in $upgrades) {
 
     $deferUntil = $null
     $deferCount = 0
-    $updateWhenClosed = $true
+    $hiddenDefault = $true
+    if ($null -ne $config.policy.hiddenDeferral) { $hiddenDefault = [bool]$config.policy.hiddenDeferral }
+    $updateWhenClosed = -not $hiddenDefault
+    $hidden = $hiddenDefault
     $old = $prevWaiting | Where-Object { $_.packageId -eq $id } | Select-Object -First 1
     if ($old) {
         $deferUntil = $old.deferUntil
         if ($null -ne $old.deferCount) { $deferCount = [int]$old.deferCount }
         if ($null -ne $old.updateWhenClosed) { $updateWhenClosed = [bool]$old.updateWhenClosed }
+        if ($null -ne $old.hidden) { $hidden = [bool]$old.hidden }
     }
     if ($deferMap.ContainsKey($id)) {
         $max = 3
@@ -136,7 +140,11 @@ foreach ($pkg in $upgrades) {
             $deferCount++
         }
     }
-    if ($whenClosed.ContainsKey($id)) { $updateWhenClosed = $true }
+    if ($whenClosed.ContainsKey($id)) {
+        $updateWhenClosed = $true
+        $hidden = $false
+    }
+    if ($deferMap.ContainsKey($id)) { $hidden = $false }
 
     $running = $false
     try { $running = Test-UpdateDockAppRunning -PackageId $id -PackageName $pkg.Name } catch { $running = $false }
@@ -146,6 +154,16 @@ foreach ($pkg in $upgrades) {
         try {
             $deferredActive = ([datetime]$deferUntil).ToUniversalTime() -gt [datetime]::UtcNow
         } catch { $deferredActive = $false }
+    }
+
+    if ($running -and $hiddenDefault -and -not $deferredActive -and -not $deferMap.ContainsKey($id) -and -not $whenClosed.ContainsKey($id)) {
+        $minutes = 60
+        if ($config.policy.deferralMinutes) { $minutes = [int]$config.policy.deferralMinutes }
+        $deferUntil = [datetime]::UtcNow.AddMinutes($minutes).ToString('o')
+        $deferredActive = $true
+        $hidden = $true
+        $updateWhenClosed = $false
+        Write-WorkerLog "$id is open; hidden deferral until $deferUntil."
     }
 
     if ($running -or $deferredActive) {
@@ -158,6 +176,7 @@ foreach ($pkg in $upgrades) {
             deferUntil        = $deferUntil
             deferCount        = $deferCount
             updateWhenClosed  = $updateWhenClosed
+            hidden            = $hidden
         }
         continue
     }
@@ -176,8 +195,9 @@ foreach ($pkg in $upgrades) {
 }
 
 $waiting = @(Merge-UpdateDockWaitingDeferrals -Waiting $waiting -PreviousWaiting $prevWaiting)
+$visibleWaiting = @(Get-UpdateDockVisibleWaiting -Waiting $waiting)
 
-$overall = Get-UpdateDockOverallStatus -Queue $queue -Waiting $waiting -History $history
+$overall = Get-UpdateDockOverallStatus -Queue $queue -Waiting $visibleWaiting -History $history
 $state = New-UpdateDockState -OverallStatus $overall -WingetPath $winget -PolicySnapshot $config.policy `
     -Queue $queue -Waiting $waiting -History $history -LastCheckAt $now `
     -LastSuccessAt $(if ($previous) { $previous.lastSuccessAt } else { $null })
@@ -196,19 +216,25 @@ for ($i = 0; $i -lt $queue.Count; $i++) {
     # Re-check process right before upgrade. Never kill.
     if (Test-UpdateDockAppRunning -PackageId $item.packageId -PackageName $item.name) {
         Write-WorkerLog "$($item.packageId) opened during the run; deferring."
+        $minutes = 60
+        if ($config.policy.deferralMinutes) { $minutes = [int]$config.policy.deferralMinutes }
+        $hiddenDefault = $true
+        if ($null -ne $config.policy.hiddenDeferral) { $hiddenDefault = [bool]$config.policy.hiddenDeferral }
         $waiting += [pscustomobject]@{
             packageId        = $item.packageId
             name             = $item.name
             currentVersion   = $item.currentVersion
             availableVersion = $item.availableVersion
             processNames     = @(Get-UpdateDockProcessNames -PackageId $item.packageId -PackageName $item.name)
-            deferUntil       = $null
+            deferUntil       = $(if ($hiddenDefault) { [datetime]::UtcNow.AddMinutes($minutes).ToString('o') } else { $null })
             deferCount       = 0
-            updateWhenClosed = $true
+            updateWhenClosed = -not $hiddenDefault
+            hidden           = $hiddenDefault
         }
         $queue[$i].status = 'waiting_for_close'
         $queue[$i].phase = 'waiting_for_close'
-        $overall = Get-UpdateDockOverallStatus -Queue $queue -Waiting $waiting -History $history
+        $visibleWaiting = @(Get-UpdateDockVisibleWaiting -Waiting $waiting)
+        $overall = Get-UpdateDockOverallStatus -Queue $queue -Waiting $visibleWaiting -History $history
         $state = New-UpdateDockState -OverallStatus $overall -WingetPath $winget -PolicySnapshot $config.policy `
             -Queue $queue -Waiting $waiting -History $history -LastCheckAt $now -LastSuccessAt $lastSuccess
         Write-UpdateDockAtomicJson -Path $paths.State -Object $state
@@ -266,7 +292,8 @@ for ($i = 0; $i -lt $queue.Count; $i++) {
     # Keep a bounded history
     if ($history.Count -gt 100) { $history = $history[0..99] }
 
-    $overall = Get-UpdateDockOverallStatus -Queue $queue -Waiting $waiting -History $history
+    $visibleWaiting = @(Get-UpdateDockVisibleWaiting -Waiting $waiting)
+    $overall = Get-UpdateDockOverallStatus -Queue $queue -Waiting $visibleWaiting -History $history
     $state = New-UpdateDockState -OverallStatus $overall -WingetPath $winget -PolicySnapshot $config.policy `
         -Queue $queue -Waiting $waiting -History $history -LastCheckAt $now -LastSuccessAt $lastSuccess
     Write-UpdateDockAtomicJson -Path $paths.State -Object $state
@@ -274,8 +301,9 @@ for ($i = 0; $i -lt $queue.Count; $i++) {
 
 # Drop completed items from the live queue; keep failures visible until next successful check.
 $liveQueue = @($queue | Where-Object { $_.status -notin @('completed') })
-$overall = Get-UpdateDockOverallStatus -Queue $liveQueue -Waiting $waiting -History $history
-if ($waiting.Count -gt 0 -and $overall -eq 'up_to_date') { $overall = 'waiting' }
+$visibleWaiting = @(Get-UpdateDockVisibleWaiting -Waiting $waiting)
+$overall = Get-UpdateDockOverallStatus -Queue $liveQueue -Waiting $visibleWaiting -History $history
+if ($visibleWaiting.Count -gt 0 -and $overall -eq 'up_to_date') { $overall = 'waiting' }
 if (@($liveQueue | Where-Object { $_.status -eq 'failed' }).Count -gt 0) { $overall = 'error' }
 
 $final = New-UpdateDockState -OverallStatus $overall -WingetPath $winget -PolicySnapshot $config.policy `

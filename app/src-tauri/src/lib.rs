@@ -187,6 +187,7 @@ fn get_config() -> Result<Value, String> {
             "autoUpdate": true,
             "deferralMinutes": 60,
             "maxDeferralCount": 3,
+            "hiddenDeferral": true,
             "killRunningApps": false
         },
         "managedBy": "Microsoft Intune"
@@ -305,7 +306,8 @@ fn remember_deferral(action: &UserAction) -> Result<(), String> {
         serde_json::json!({
             "deferUntil": defer_until,
             "deferCount": count,
-            "updateWhenClosed": action.action_type == "update_when_closed"
+            "updateWhenClosed": action.action_type == "update_when_closed",
+            "hidden": false
         }),
     );
     fs::write(&path, serde_json::to_vec_pretty(&map).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;

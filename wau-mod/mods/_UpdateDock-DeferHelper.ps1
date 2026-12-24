@@ -5,7 +5,8 @@
 .DESCRIPTION
     Reads C:\ProgramData\UpdateDock\signals\deferrals.json.
     Exit 0 = allow WAU to continue.
-    Exit 1 = skip this upgrade for now (app open, deferred, or waiting for close).
+    Exit 1 = skip this upgrade for now (app open or deferred).
+    Open apps are deferred silently by default.
     Never terminates a running process.
 #>
 [CmdletBinding()]
@@ -45,12 +46,9 @@ $deferral = Get-UpdateDockDeferral -Path $DeferralPath -PackageId $AppId
 $running = Test-UpdateDockAppRunning -Names $ProcessNames
 
 $deferUntil = $null
-$updateWhenClosed = $false
 if ($deferral) {
     $untilProp = $deferral.PSObject.Properties['deferUntil']
     if ($untilProp) { $deferUntil = $untilProp.Value }
-    $closedProp = $deferral.PSObject.Properties['updateWhenClosed']
-    if ($closedProp) { $updateWhenClosed = [bool]$closedProp.Value }
 }
 
 if ($deferUntil) {
@@ -58,9 +56,6 @@ if ($deferUntil) {
     if ($until -gt [datetime]::UtcNow) { exit 1 }
 }
 
-if ($running) {
-    if ($updateWhenClosed) { exit 1 }
-    if (-not $deferral) { exit 1 }
-}
+if ($running) { exit 1 }
 
 exit 0

@@ -42,9 +42,10 @@
       "currentVersion": "131.0.6778.86",
       "availableVersion": "132.0.6834.84",
       "processNames": ["chrome"],
-      "deferUntil": null,
+      "deferUntil": "2026-12-24T19:40:00.000Z",
       "deferCount": 0,
-      "updateWhenClosed": true
+      "updateWhenClosed": false,
+      "hidden": true
     }
   ],
   "history": [

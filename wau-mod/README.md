@@ -32,4 +32,4 @@ By default the installer sets only `WAU_NotificationLevel = None` so stock WAU t
 
 ## Open-app deferral
 
-`mods/_UpdateDock-DeferHelper.ps1` and the sample `Google.Chrome-preinstall.ps1` read UpdateDock's `Update on close` / `Defer 1h` choices. The helper never kills a process. Exit `1` tells WAU to skip that upgrade for now.
+Open apps are deferred silently by default. `mods/_UpdateDock-DeferHelper.ps1` skips the upgrade while the mapped process is running or a deferral is still active. The helper never kills a process. Exit `1` tells WAU to skip that upgrade for now.

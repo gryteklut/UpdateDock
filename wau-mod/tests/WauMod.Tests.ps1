@@ -45,6 +45,16 @@ Describe 'Defer helper' {
         $LASTEXITCODE | Should -Be 1
     }
 
+    It 'silently skips when the mapped app is open' {
+        $deferrals = Join-Path $script:TempRoot 'open-deferrals.json'
+        '{}' | Set-Content -LiteralPath $deferrals
+        $helper = Join-Path $script:ModRoot 'mods\_UpdateDock-DeferHelper.ps1'
+        $pwsh = (Get-Process -Id $PID).Path
+        $self = [System.Diagnostics.Process]::GetCurrentProcess().ProcessName
+        & $pwsh -NoProfile -File $helper -AppId 'Google.Chrome' -DeferralPath $deferrals -ProcessNames @($self)
+        $LASTEXITCODE | Should -Be 1
+    }
+
     It 'allows the upgrade when no deferral is recorded and the app is closed' {
         $deferrals = Join-Path $script:TempRoot 'empty-deferrals.json'
         '{}' | Set-Content -LiteralPath $deferrals

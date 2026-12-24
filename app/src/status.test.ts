@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copy, t } from "./i18n";
 import { scenarioState, MockWingetEngine } from "./mock/engine";
-import { compactVersion, deriveOverallStatus, formatBytesPerSecond, statusPhrase, trayIconFor } from "./status";
+import { compactVersion, deriveOverallStatus, formatBytesPerSecond, statusPhrase, trayIconFor, visibleWaiting } from "./status";
 
 describe("i18n", () => {
   it("uses English copy for the up-to-date hero", () => {
@@ -24,6 +24,8 @@ describe("status", () => {
     expect(deriveOverallStatus(state)).toBe("updating");
     expect(statusPhrase(state)).toBe("Updating 2 apps");
     expect(state.waiting[0]?.packageId).toBe("Google.Chrome");
+    expect(state.waiting[0]?.hidden).toBe(true);
+    expect(visibleWaiting(state.waiting)).toHaveLength(0);
   });
 
   it("formats download speed", () => {

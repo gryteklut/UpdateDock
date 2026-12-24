@@ -1,11 +1,15 @@
 import type { OverallStatus, QueueItem, UpdateState } from "./types";
 import { t } from "./i18n";
 
+export function visibleWaiting(waiting: UpdateState["waiting"]): UpdateState["waiting"] {
+  return waiting.filter((item) => !item.hidden);
+}
+
 export function deriveOverallStatus(state: Pick<UpdateState, "overallStatus" | "queue" | "waiting">): OverallStatus {
   if (state.overallStatus === "checking") return "checking";
   const active = state.queue.filter((q) => q.status === "downloading" || q.status === "installing" || q.status === "queued");
   if (active.length > 0) return "updating";
-  if (state.waiting.length > 0) return "waiting";
+  if (visibleWaiting(state.waiting).length > 0) return "waiting";
   if (state.queue.some((q) => q.status === "failed") || state.overallStatus === "error") return "error";
   return "up_to_date";
 }
@@ -69,7 +73,8 @@ export function statusPhrase(state: UpdateState | null): string {
     return n === 1 ? t("updatingOne") : t("updatingN", { n: Math.max(n, 1) });
   }
   if (status === "waiting") {
-    return state.waiting.length === 1 ? t("waitingOne") : t("waitingN", { n: state.waiting.length });
+    const waiting = visibleWaiting(state.waiting);
+    return waiting.length === 1 ? t("waitingOne") : t("waitingN", { n: waiting.length });
   }
   if (status === "error") {
     const n = Math.max(state.queue.filter((q) => q.status === "failed").length, 1);

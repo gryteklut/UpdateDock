@@ -18,7 +18,7 @@ UpdateDock also runs as a GUI mod on an existing [Winget-AutoUpdate](https://git
 | Flyout | `app/` | Tauri v2 + React frosted-glass tray popover (~300px wide, auto-height). Tray icon follows engine state. The same frontend runs as a Vite web app with a mock WAU engine and a Windows 11 taskbar preview. |
 | Intune | `intune/` | Standalone install, uninstall, detection, and packaging scripts. |
 
-The worker never terminates a running process. If Chrome, Firefox, or another mapped app is open, the package is marked `waiting_for_close`. The user can defer for one hour or update when the app closes.
+The worker never terminates a running process. If Chrome, Firefox, or another mapped app is open, UpdateDock applies a hidden deferral and retries later. The flyout stays quiet.
 
 ## Icons
 

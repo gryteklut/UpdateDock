@@ -22,6 +22,7 @@ export const defaultConfig: AppConfig = {
     autoUpdate: true,
     deferralMinutes: 60,
     maxDeferralCount: 3,
+    hiddenDeferral: true,
     killRunningApps: false,
   },
   ui: { theme: "system" },

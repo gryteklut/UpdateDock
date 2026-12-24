@@ -24,6 +24,7 @@ export interface Policy {
   autoUpdate: boolean;
   deferralMinutes: number;
   maxDeferralCount: number;
+  hiddenDeferral?: boolean;
   killRunningApps: boolean;
 }
 
@@ -80,6 +81,7 @@ export interface WaitingItem {
   deferUntil: string | null;
   deferCount: number;
   updateWhenClosed: boolean;
+  hidden?: boolean;
 }
 
 export interface HistoryItem {

@@ -84,6 +84,28 @@ Describe 'Overall status' {
     }
 }
 
+Describe 'Hidden deferral default' {
+    It 'treats missing hiddenDeferral as enabled' {
+        $paths = Initialize-UpdateDockDirectories -Root $script:TempRoot
+        $cfg = Get-UpdateDockDefaultConfig
+        $cfg.policy.PSObject.Properties.Remove('hiddenDeferral')
+        Write-UpdateDockAtomicJson -Path $paths.Config -Object $cfg
+        $loaded = Get-UpdateDockConfig -Root $paths.Root
+        $loaded.policy.hiddenDeferral | Should -BeTrue
+    }
+
+    It 'hides automatic waiting items from visible status' {
+        $waiting = @(
+            [pscustomobject]@{ packageId = 'Google.Chrome'; hidden = $true }
+            [pscustomobject]@{ packageId = 'Mozilla.Firefox'; hidden = $false }
+        )
+        $visible = @(Get-UpdateDockVisibleWaiting -Waiting $waiting)
+        $visible.Count | Should -Be 1
+        $visible[0].packageId | Should -Be 'Mozilla.Firefox'
+        Get-UpdateDockOverallStatus -Queue @() -Waiting @(Get-UpdateDockVisibleWaiting -Waiting @($waiting[0])) -History @() | Should -Be 'up_to_date'
+    }
+}
+
 Describe 'killRunningApps is forced off' {
     It 'never honours a tampered kill flag' {
         $paths = Initialize-UpdateDockDirectories -Root $script:TempRoot

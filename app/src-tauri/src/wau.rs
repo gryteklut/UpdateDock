@@ -532,7 +532,8 @@ pub fn build_state(paths: &WauPaths, deferrals: &HashMap<String, Value>) -> Valu
                 "processNames": [],
                 "deferUntil": deferral.get("deferUntil").cloned().unwrap_or(Value::Null),
                 "deferCount": deferral.get("deferCount").and_then(|v| v.as_i64()).unwrap_or(1),
-                "updateWhenClosed": deferral.get("updateWhenClosed").and_then(|v| v.as_bool()).unwrap_or(false)
+                "updateWhenClosed": deferral.get("updateWhenClosed").and_then(|v| v.as_bool()).unwrap_or(false),
+                "hidden": deferral.get("hidden").and_then(|v| v.as_bool()).unwrap_or(true)
             }));
             continue;
         }
@@ -568,7 +569,7 @@ pub fn build_state(paths: &WauPaths, deferrals: &HashMap<String, Value>) -> Valu
         } else {
             "checking"
         }
-    } else if !waiting.is_empty() {
+    } else if waiting.iter().any(|item| item.get("hidden").and_then(|v| v.as_bool()) != Some(true)) {
         "waiting"
     } else if failed > 0 && updated == 0 {
         "error"

@@ -21,6 +21,7 @@ import {
   statusPhrase,
   trayIconFor,
   updatedTodayCount,
+  visibleWaiting,
 } from "./status";
 import type {
   AppConfig,
@@ -188,8 +189,13 @@ export default function App() {
     return () => observer.disconnect();
   }, [native, state, logItem, historyOpen, policyOpen]);
 
-  const status = state?.overallStatus ?? "checking";
-  const phrase = statusPhrase(state);
+  const shownWaiting = visibleWaiting(state?.waiting ?? []);
+  const status = state
+    ? (state.overallStatus === "waiting" && shownWaiting.length === 0
+        ? (state.queue.length > 0 ? "updating" : "up_to_date")
+        : state.overallStatus)
+    : "checking";
+  const phrase = statusPhrase(state ? { ...state, overallStatus: status, waiting: shownWaiting } : null);
   const todayCount = updatedTodayCount(state);
   const footerLabel =
     todayCount === 1 ? t("updatedTodayOne") : todayCount > 0 ? t("updatedToday", { n: todayCount }) : t("recentUpdates");
@@ -223,7 +229,7 @@ export default function App() {
   const appliedTheme = resolveTheme(themeMode);
   const recent = (state?.history ?? []).slice(0, 5);
 
-  const calm = !logItem && !historyOpen && !policyOpen && (state?.queue.length ?? 0) === 0 && (state?.waiting.length ?? 0) === 0;
+  const calm = !logItem && !historyOpen && !policyOpen && (state?.queue.length ?? 0) === 0 && shownWaiting.length === 0;
 
   const flyout = (
     <section className={`flyout${calm ? " calm" : ""}`} ref={flyoutRef} role="dialog" aria-label={config.branding.appName}>
@@ -255,12 +261,12 @@ export default function App() {
             </button>
           </header>
 
-          {state && (state.queue.length > 0 || state.waiting.length > 0) && (
+          {state && (state.queue.length > 0 || shownWaiting.length > 0) && (
             <div className="flyout-body">
               {state.queue.map((item) => (
                 <QueueRow key={item.packageId} item={item} onOpen={() => void openLog(item)} />
               ))}
-              {state.waiting.map((item) => (
+              {shownWaiting.map((item) => (
                 <WaitingRow
                   key={item.packageId}
                   item={item}

@@ -18,7 +18,7 @@ function summarize(state: UpdateState): UpdateState["summary"] {
   return {
     pending: state.queue.filter((q) => q.status === "queued").length,
     updating: state.queue.filter((q) => q.status === "downloading" || q.status === "installing").length,
-    waiting: state.waiting.length,
+    waiting: state.waiting.filter((item) => !item.hidden).length,
     updated: state.history.filter((h) => h.result === "updated").length,
     failed: state.history.filter((h) => h.result === "failed").length,
   };
@@ -92,9 +92,10 @@ function chromeWaiting(): WaitingItem {
     currentVersion: "131.0.6778.86",
     availableVersion: "132.0.6834.84",
     processNames: ["chrome"],
-    deferUntil: null,
+    deferUntil: iso(60 * 60 * 1000),
     deferCount: 0,
-    updateWhenClosed: true,
+    updateWhenClosed: false,
+    hidden: true,
   };
 }
 
@@ -289,7 +290,7 @@ export class MockWingetEngine {
         return;
       }
       this.stop();
-      const remainingWaiting = this.state.waiting;
+      const remainingWaiting = this.state.waiting.filter((item) => !item.hidden);
       this.state = withDerived({
         ...this.state,
         queue: [],

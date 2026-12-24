@@ -90,7 +90,8 @@
         },
         "deferUntil": { "type": ["string", "null"], "format": "date-time" },
         "deferCount": { "type": "integer", "minimum": 0 },
-        "updateWhenClosed": { "type": "boolean" }
+        "updateWhenClosed": { "type": "boolean" },
+        "hidden": { "type": "boolean" }
       }
     },
     "historyItem": {

@@ -180,7 +180,7 @@ function Get-UpdateDockDefaultConfig {
         }
         policy = [pscustomobject]@{
             mode = 'blocklist'; allowlist = @(); blocklist = @('Microsoft.WindowsStore')
-            autoUpdate = $true; deferralMinutes = 60; maxDeferralCount = 3; killRunningApps = $false
+            autoUpdate = $true; deferralMinutes = 60; maxDeferralCount = 3; hiddenDeferral = $true; killRunningApps = $false
         }
         ui = [pscustomobject]@{ language = 'nb'; theme = 'system' }
         managedBy = 'Microsoft Intune'
@@ -199,6 +199,10 @@ function Get-UpdateDockConfig {
     # Harden: never allow process kill regardless of config tampering.
     if ($cfg.policy) {
         $cfg.policy | Add-Member -NotePropertyName killRunningApps -NotePropertyValue $false -Force
+        $hiddenProp = $cfg.policy.PSObject.Properties['hiddenDeferral']
+        if (-not $hiddenProp -or $null -eq $hiddenProp.Value) {
+            $cfg.policy | Add-Member -NotePropertyName hiddenDeferral -NotePropertyValue $true -Force
+        }
     }
     return $cfg
 }
@@ -252,6 +256,12 @@ function Test-UpdateDockAppRunning {
         if ($procs.Count -gt 0) { return $true }
     }
     return $false
+}
+
+function Get-UpdateDockVisibleWaiting {
+    [CmdletBinding()]
+    param([array]$Waiting)
+    return @($Waiting | Where-Object { -not $_.hidden })
 }
 
 function Get-UpdateDockOverallStatus {
@@ -489,9 +499,10 @@ function Merge-UpdateDockWaitingDeferrals {
     foreach ($w in @($Waiting)) {
         if ($prev.ContainsKey($w.packageId)) {
             $old = $prev[$w.packageId]
-            if ($old.deferUntil) { $w.deferUntil = $old.deferUntil }
-            if ($null -ne $old.deferCount) { $w.deferCount = $old.deferCount }
-            if ($null -ne $old.updateWhenClosed) { $w.updateWhenClosed = $old.updateWhenClosed }
+            if (-not $w.deferUntil -and $old.deferUntil) { $w.deferUntil = $old.deferUntil }
+            if ($null -eq $w.deferCount -and $null -ne $old.deferCount) { $w.deferCount = $old.deferCount }
+            if ($null -eq $w.updateWhenClosed -and $null -ne $old.updateWhenClosed) { $w.updateWhenClosed = $old.updateWhenClosed }
+            if ($null -eq $w.hidden -and $null -ne $old.hidden) { $w.hidden = $old.hidden }
         }
         $out += $w
     }
@@ -509,6 +520,7 @@ Export-ModuleMember -Function @(
     'Test-UpdateDockPackageAllowed',
     'Get-UpdateDockProcessNames',
     'Test-UpdateDockAppRunning',
+    'Get-UpdateDockVisibleWaiting',
     'Get-UpdateDockOverallStatus',
     'New-UpdateDockState',
     'Write-UpdateDockLog',
