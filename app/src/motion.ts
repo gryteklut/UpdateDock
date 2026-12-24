@@ -1,38 +1,25 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useState } from "react";
 
 export function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function useMorphHeight(
-  outerRef: RefObject<HTMLElement | null>,
-  innerRef: RefObject<HTMLElement | null>,
-  active: boolean,
-) {
-  const primed = useRef(false);
+export function useDrawer(open: boolean, instant = false) {
+  const [present, setPresent] = useState(open);
 
-  useLayoutEffect(() => {
-    const outer = outerRef.current;
-    const inner = innerRef.current;
-    if (!outer || !inner || !active) return;
+  useEffect(() => {
+    if (open) setPresent(true);
+    else if (instant || prefersReducedMotion()) setPresent(false);
+  }, [open, instant]);
 
-    const apply = (animate: boolean) => {
-      const min = Number.parseFloat(getComputedStyle(outer).minHeight) || 0;
-      const next = Math.max(Math.ceil(inner.getBoundingClientRect().height), Math.ceil(min));
-      const prev = Math.ceil(outer.getBoundingClientRect().height);
-      if (!primed.current || prefersReducedMotion() || !animate || Math.abs(next - prev) < 1) {
-        outer.style.height = `${next}px`;
-        primed.current = true;
-        return;
-      }
-      outer.style.height = `${prev}px`;
-      outer.getBoundingClientRect();
-      outer.style.height = `${next}px`;
-    };
-
-    apply(false);
-    const observer = new ResizeObserver(() => apply(true));
-    observer.observe(inner);
-    return () => observer.disconnect();
-  }, [active, innerRef, outerRef]);
+  return {
+    present,
+    expanded: open && present,
+    hidden: !present,
+    onTransitionEnd: (event: { target: EventTarget | null; currentTarget: EventTarget | null; propertyName?: string }) => {
+      if (event.target !== event.currentTarget) return;
+      if (event.propertyName && event.propertyName !== "block-size" && event.propertyName !== "height") return;
+      if (!open) setPresent(false);
+    },
+  };
 }

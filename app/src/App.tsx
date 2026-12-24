@@ -13,7 +13,7 @@ import { defaultConfig } from "./config";
 import { t } from "./i18n";
 import { logFor } from "./logs";
 import { isTauriRuntime, MockWingetEngine } from "./mock/engine";
-import { prefersReducedMotion, useMorphHeight } from "./motion";
+import { prefersReducedMotion, useDrawer } from "./motion";
 import {
   compactVersion,
   formatBytesPerSecond,
@@ -104,7 +104,6 @@ export default function App() {
   const native = isTauriRuntime();
   const engineRef = useRef<MockWingetEngine | null>(null);
   const flyoutRef = useRef<HTMLElement | null>(null);
-  const flyoutInnerRef = useRef<HTMLDivElement | null>(null);
 
   const [config, setConfig] = useState<AppConfig>(defaultConfig);
   const [state, setState] = useState<UpdateState | null>(null);
@@ -112,15 +111,14 @@ export default function App() {
   const [logItem, setLogItem] = useState<HistoryItem | QueueItem | null>(null);
   const [logText, setLogText] = useState("");
   const [copied, setCopied] = useState(false);
-  const [flyoutOpen, setFlyoutOpen] = useState(query.flyout ?? true);
-  const [flyoutMounted, setFlyoutMounted] = useState(query.flyout ?? true);
-  const [flyoutPhase, setFlyoutPhase] = useState<"opening" | "open" | "closing">(
-    native ? "open" : query.flyout === false ? "closing" : "opening",
-  );
+  const [flyoutOpen, setFlyoutOpen] = useState(native ? false : (query.flyout ?? true));
   const closeTimerRef = useRef<number | null>(null);
   const [historyOpen, setHistoryOpen] = useState(query.expand);
   const [policyOpen, setPolicyOpen] = useState(query.policy);
   const [excludedOpen, setExcludedOpen] = useState(query.excluded);
+  const historyDrawer = useDrawer(historyOpen, query.freeze);
+  const policyDrawer = useDrawer(policyOpen, query.freeze);
+  const excludedDrawer = useDrawer(excludedOpen, query.freeze);
   const [clock, setClock] = useState(taskbarClock);
   const [refreshSpin, setRefreshSpin] = useState(false);
   const [aura, setAura] = useState<"idle" | "updating" | "success" | "error">("idle");
@@ -212,7 +210,10 @@ export default function App() {
     return () => observer.disconnect();
   }, [native, state, logItem, historyOpen, policyOpen, excludedOpen]);
 
-  useMorphHeight(flyoutRef, flyoutInnerRef, flyoutMounted);
+  useEffect(() => {
+    if (!flyoutOpen || !flyoutRef.current) return;
+    flyoutRef.current.focus({ preventScroll: true });
+  }, [flyoutOpen]);
 
   useEffect(() => {
     if (!native) return;
@@ -266,7 +267,7 @@ export default function App() {
   const appliedTheme = resolveTheme(themeMode);
   const recent = (state?.history ?? []).slice(0, 5);
 
-  const calm = !logItem && !historyOpen && !policyOpen && (state?.queue.length ?? 0) === 0 && shownWaiting.length === 0;
+  const calm = !logItem && !historyDrawer.present && !policyDrawer.present && (state?.queue.length ?? 0) === 0 && shownWaiting.length === 0;
 
   useEffect(() => {
     const nextAura = status === "updating" || status === "checking" ? "updating" : status === "error" ? "error" : "idle";
@@ -288,9 +289,7 @@ export default function App() {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-    setFlyoutMounted(true);
     setFlyoutOpen(true);
-    setFlyoutPhase(query.freeze || prefersReducedMotion() ? "open" : "opening");
   }
 
   function closeFlyout() {
@@ -298,23 +297,16 @@ export default function App() {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+    setFlyoutOpen(false);
+    if (!native) return;
     if (prefersReducedMotion() || query.freeze) {
-      setFlyoutOpen(false);
-      if (native) void hideNativeFlyout();
-      else setFlyoutMounted(false);
+      void hideNativeFlyout();
       return;
     }
-    setFlyoutOpen(false);
-    setFlyoutPhase("closing");
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
-      if (native) {
-        void hideNativeFlyout();
-        setFlyoutPhase("open");
-      } else {
-        setFlyoutMounted(false);
-      }
-    }, 220);
+      void hideNativeFlyout();
+    }, 460);
   }
 
   function trackSpecular(event: ReactPointerEvent<HTMLElement>) {
@@ -325,22 +317,23 @@ export default function App() {
 
   const flyout = (
     <section
-      className={`flyout${calm ? " calm" : ""}${query.freeze ? " still" : flyoutPhase === "closing" ? " closing" : flyoutPhase === "opening" ? " opening" : ""}`}
+      className={`flyout${calm ? " calm" : ""}${query.freeze ? " still" : ""}`}
       ref={flyoutRef}
       role="dialog"
+      aria-modal="false"
       aria-label={config.branding.appName}
+      id="updatedock-flyout"
+      aria-hidden={!flyoutOpen}
+      hidden={!flyoutOpen}
+      tabIndex={-1}
       data-aura={aura}
       onPointerMove={trackSpecular}
-      onAnimationEnd={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (flyoutPhase === "opening") setFlyoutPhase("open");
-      }}
     >
       <div className="flyout-aura" aria-hidden="true" />
       <div className="flyout-specular" aria-hidden="true" />
-      <div className="flyout-inner" ref={flyoutInnerRef}>
+      <div className="flyout-inner">
       {logItem ? (
-        <div className="log-pane pane-swap">
+        <div className={`log-pane pane-swap${query.freeze ? " still" : ""}`}>
           <header className="flyout-header">
             <button className="text-btn back-btn" onClick={() => setLogItem(null)}>
               ← {logTitle(logItem.name)}
@@ -358,10 +351,16 @@ export default function App() {
           <pre className="log-body">{logText}</pre>
         </div>
       ) : (
-        <div className="pane-swap">
+        <div className={`pane-swap${query.freeze ? " still" : ""}`}>
           <header className="flyout-header">
             <img src={heroIconFor(status)} alt="" width={18} height={18} />
-            <div className="header-phrase">{phrase}</div>
+            <div
+              className="header-phrase"
+              aria-live={status === "error" ? undefined : "polite"}
+              role={status === "error" ? "alert" : undefined}
+            >
+              {phrase}
+            </div>
             <button
               className={`icon-btn${refreshSpin ? " spinning" : ""}`}
               onClick={() => {
@@ -392,34 +391,57 @@ export default function App() {
             </div>
           )}
 
-          {historyOpen && (
-            <div className="flyout-body history-pane pane-expand">
-              {recent.length === 0 && <p className="muted">{t("historyEmpty")}</p>}
-              {recent.map((item) => (
-                <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
-                  <span className={item.result === "failed" ? "fail-name" : "app-name"}>{shortName(item.name)}</span>
-                  <span className="muted">{compactVersion(item.toVersion)}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          <div
+            id="history-drawer"
+            className={`drawer flyout-body history-pane${historyDrawer.expanded ? " open" : ""}${query.freeze ? " still" : ""}`}
+            hidden={historyDrawer.hidden}
+            onTransitionEnd={historyDrawer.onTransitionEnd}
+          >
+            {recent.length === 0 && <p className="muted">{t("historyEmpty")}</p>}
+            {recent.map((item) => (
+              <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
+                <span className={item.result === "failed" ? "fail-name" : "app-name"}>{shortName(item.name)}</span>
+                <span className="muted">{compactVersion(item.toVersion)}</span>
+              </button>
+            ))}
+          </div>
 
-          {policyOpen && state && (
-            <div className="pane-expand">
+          {state && (
+            <div
+              id="policy-drawer"
+              className={`drawer${policyDrawer.expanded ? " open" : ""}${query.freeze ? " still" : ""}`}
+              hidden={policyDrawer.hidden}
+              onTransitionEnd={policyDrawer.onTransitionEnd}
+            >
               <PolicyPane
                 config={config}
                 state={state}
                 excludedOpen={excludedOpen}
+                excludedPresent={excludedDrawer.present}
+                excludedExpanded={excludedDrawer.expanded}
+                excludedHidden={excludedDrawer.hidden}
+                freeze={query.freeze}
+                onExcludedTransitionEnd={excludedDrawer.onTransitionEnd}
                 onToggleExcluded={() => setExcludedOpen((open) => !open)}
               />
             </div>
           )}
 
           <footer className="flyout-footer">
-            <button className="footer-link" onClick={() => setHistoryOpen((open) => !open)}>
+            <button
+              className="footer-link"
+              aria-expanded={historyOpen}
+              aria-controls="history-drawer"
+              onClick={() => setHistoryOpen((open) => !open)}
+            >
               {footerLabel}
             </button>
-            <button className="footer-link" onClick={() => setPolicyOpen((open) => !open)}>
+            <button
+              className="footer-link"
+              aria-expanded={policyOpen}
+              aria-controls="policy-drawer"
+              onClick={() => setPolicyOpen((open) => !open)}
+            >
               {t("policy")}
             </button>
           </footer>
@@ -436,7 +458,7 @@ export default function App() {
   return (
     <div className="preview-desktop">
       <div className="preview-wallpaper" />
-      {flyoutMounted && flyout}
+      {flyout}
 
       <div className="demo-bar" role="toolbar" aria-label={t("demoBar")}>
         <span className="label">{t("demoBar")}</span>
@@ -463,6 +485,8 @@ export default function App() {
             className={`tray-btn ${flyoutOpen ? "open" : ""}`}
             onClick={() => (flyoutOpen ? closeFlyout() : openFlyout())}
             aria-label={config.branding.appName}
+            aria-expanded={flyoutOpen}
+            aria-controls="updatedock-flyout"
             title={config.branding.appName}
           >
             <img src={trayIconFor(status)} alt="" width={18} height={18} />
@@ -477,11 +501,21 @@ function PolicyPane({
   config,
   state,
   excludedOpen,
+  excludedPresent,
+  excludedExpanded,
+  excludedHidden,
+  freeze,
+  onExcludedTransitionEnd,
   onToggleExcluded,
 }: {
   config: AppConfig;
   state: UpdateState;
   excludedOpen: boolean;
+  excludedPresent: boolean;
+  excludedExpanded: boolean;
+  excludedHidden: boolean;
+  freeze: boolean;
+  onExcludedTransitionEnd: (event: { target: EventTarget | null; currentTarget: EventTarget | null; propertyName?: string }) => void;
   onToggleExcluded: () => void;
 }) {
   const engine = config.engine ?? state.engine ?? "standalone";
@@ -496,10 +530,22 @@ function PolicyPane({
         <div className="policy-row"><span>{t("toasts")}</span><span className="policy-value">{config.wau?.toastsSilenced === false ? t("toastsOn") : t("toastsSilenced")}</span></div>
         <div className="policy-row">
           <span>{t("excluded")}</span>
-          <button className="policy-excluded" onClick={onToggleExcluded}>{excludedLabel}</button>
+          <button
+            className="policy-excluded"
+            aria-expanded={excludedOpen}
+            aria-controls="excluded-drawer"
+            onClick={onToggleExcluded}
+          >
+            {excludedLabel}
+          </button>
         </div>
-        {excludedOpen && excluded.length > 0 && (
-          <ul className="policy-ids">
+        {excluded.length > 0 && (
+          <ul
+            id="excluded-drawer"
+            className={`drawer policy-ids${excludedExpanded ? " open" : ""}${freeze ? " still" : ""}`}
+            hidden={excludedHidden || !excludedPresent}
+            onTransitionEnd={onExcludedTransitionEnd}
+          >
             {excluded.map((id) => (
               <li key={id}>{id}</li>
             ))}
@@ -523,6 +569,7 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
   const queued = item.status === "queued";
   const completed = item.status === "completed";
   const installing = item.status === "installing";
+  const failed = item.status === "failed";
   const speed = formatBytesPerSecond(item.bytesPerSecond);
   const version = compactVersion(item.availableVersion);
   const meta =
@@ -536,14 +583,24 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
             ? `${version}  ${t("speed", { speed })}`
             : `${version}  ${t("percent", { n: Math.round(item.progress) })}`;
   return (
-    <button className={`queue-row${queued ? " queued" : ""}${installing ? " installing" : ""}${completed ? " completed" : ""}`} onClick={onOpen}>
+    <button
+      className={`queue-row${queued ? " queued" : ""}${installing ? " installing" : ""}${completed ? " completed" : ""}${failed ? " failed" : ""}`}
+      onClick={onOpen}
+    >
       <div className="row-line">
         {completed && <CheckDraw />}
         <span className="app-name">{shortName(item.name)}</span>
-        <span className="row-meta">{meta}</span>
+        <span className="row-meta" role={failed ? "alert" : undefined}>{meta}</span>
       </div>
-      {!queued && !completed && item.status !== "failed" && (
-        <div className="progress" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
+      {!queued && !completed && !failed && (
+        <div
+          className="progress"
+          role="progressbar"
+          aria-valuenow={Math.round(item.progress)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={shortName(item.name)}
+        >
           <span style={{ width: `${Math.max(item.progress, 2)}%` }} />
         </div>
       )}
