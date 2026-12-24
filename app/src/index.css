@@ -342,7 +342,6 @@ html:not(.dark) .flyout-specular {
 .app-name { font-weight: 500; flex: 1; min-width: 0; }
 .muted { color: var(--muted); font-size: 11.5px; font-weight: 400; }
 .row-meta,
-.row-version,
 .history-row .muted,
 .taskbar-clock,
 .today-btn,
@@ -351,21 +350,13 @@ html:not(.dark) .flyout-specular {
 .policy-excluded {
   font-variant-numeric: tabular-nums;
 }
-.row-meta,
-.row-version {
+.row-meta {
   color: var(--muted);
   font-size: 11.5px;
   font-weight: 400;
   white-space: nowrap;
 }
 .row-meta { margin-left: auto; text-align: right; }
-.row-version {
-  opacity: 0;
-}
-.queue-row:hover .row-version,
-.queue-row:focus-visible .row-version {
-  opacity: 1;
-}
 
 .queue-row.queued .app-name { color: var(--muted); font-weight: 400; }
 .queue-row.installing .app-name { color: var(--text); }
@@ -471,6 +462,12 @@ html:not(.dark) .flyout-specular {
 
 .history-pane { padding: 4px 12px 8px; }
 .fail-name { color: var(--danger); font-weight: 500; }
+.fail-mark {
+  margin-left: auto;
+  color: var(--danger);
+  font-size: 11.5px;
+  font-weight: 400;
+}
 .empty-note { margin: 4px 0; }
 
 .policy-toggle {

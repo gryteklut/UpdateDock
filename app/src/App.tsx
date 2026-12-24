@@ -15,7 +15,6 @@ import { logFor } from "./logs";
 import { isTauriRuntime, MockWingetEngine } from "./mock/engine";
 import { prefersReducedMotion, useDrawer } from "./motion";
 import {
-  compactVersion,
   formatClock,
   heroIconFor,
   shortName,
@@ -437,9 +436,9 @@ export default function App() {
           >
             {recent.length === 0 && <p className="muted empty-note">{t("historyEmpty")}</p>}
             {recent.map((item) => (
-              <button key={item.id} className="history-row" onClick={() => void openLog(item)}>
+              <button key={item.id} className={`history-row${item.result === "failed" ? " failed" : ""}`} onClick={() => void openLog(item)}>
                 <span className={item.result === "failed" ? "fail-name" : "app-name"}>{shortName(item.name)}</span>
-                <span className="muted">{compactVersion(item.toVersion)}</span>
+                {item.result === "failed" && <span className="fail-mark">Failed</span>}
               </button>
             ))}
 
@@ -601,7 +600,6 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
   const completed = item.status === "completed";
   const installing = item.status === "installing";
   const failed = item.status === "failed";
-  const version = compactVersion(item.availableVersion);
   const knownPercent = Number.isFinite(item.progress) && item.progress > 0;
   const indeterminate = installing || !knownPercent;
   const percent = Math.round(item.progress);
@@ -613,7 +611,6 @@ function QueueRow({ item, onOpen }: { item: QueueItem; onOpen: () => void }) {
       <div className="row-line">
         {completed && <CheckDraw />}
         <span className="app-name">{shortName(item.name)}</span>
-        {!queued && <span className="row-version">{version}</span>}
         {failed && <span className="row-meta" role="alert">Failed</span>}
         {!failed && !queued && !completed && !indeterminate && (
           <span className="row-meta">{t("percent", { n: percent })}</span>
